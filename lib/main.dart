@@ -2230,7 +2230,7 @@ class HomePage extends StatelessWidget {
 }
 
 
-// ANIME NEXORA - catálogo público Jikan API v4 (MyAnimeList).
+// ANIME NEXORA - catálogo público AniList GraphQL.
 class AnimeData {
   final int id;
   final String title;
@@ -2240,92 +2240,122 @@ class AnimeData {
   final String episodes;
   final String year;
   final List<String> genres;
-  const AnimeData({required this.id, required this.title, required this.synopsis, required this.image, required this.score, required this.episodes, required this.year, required this.genres});
 
-  factory AnimeData.fromJikan(Map<String, dynamic> item) {
-    final images = item['images'] is Map ? Map<String, dynamic>.from(item['images']) : <String, dynamic>{};
-    final jpg = images['jpg'] is Map ? Map<String, dynamic>.from(images['jpg']) : <String, dynamic>{};
-    final webp = images['webp'] is Map ? Map<String, dynamic>.from(images['webp']) : <String, dynamic>{};
-    final aired = item['aired'] is Map ? Map<String, dynamic>.from(item['aired']) : <String, dynamic>{};
-    final from = aired['from'] is Map ? Map<String, dynamic>.from(aired['from']) : <String, dynamic>{};
-    final genreNames = <String>[];
-    for (final key in ['genres', 'themes', 'demographics']) {
-      final values = item[key];
-      if (values is List) {
-        for (final value in values.whereType<Map>()) {
-          final name = (value['name'] ?? '').toString().trim();
-          if (name.isNotEmpty && !genreNames.contains(name)) genreNames.add(name);
-        }
-      }
-    }
+  const AnimeData({
+    required this.id,
+    required this.title,
+    required this.synopsis,
+    required this.image,
+    required this.score,
+    required this.episodes,
+    required this.year,
+    required this.genres,
+  });
+
+  factory AnimeData.fromAniList(Map<String, dynamic> item) {
+    final titles = item['title'] is Map
+        ? Map<String, dynamic>.from(item['title'])
+        : <String, dynamic>{};
+    final cover = item['coverImage'] is Map
+        ? Map<String, dynamic>.from(item['coverImage'])
+        : <String, dynamic>{};
+    final date = item['startDate'] is Map
+        ? Map<String, dynamic>.from(item['startDate'])
+        : <String, dynamic>{};
     const genreMap = {
       'Action': 'Acción', 'Adventure': 'Aventura', 'Comedy': 'Comedia',
       'Drama': 'Drama', 'Fantasy': 'Fantasía', 'Romance': 'Romance',
-      'Sci-Fi': 'Ciencia ficción', 'Horror': 'Terror', 'Suspense': 'Suspenso',
-      'Mystery': 'Misterio', 'Sports': 'Deportes', 'Supernatural': 'Sobrenatural',
-      'Slice of Life': 'Vida cotidiana', 'Award Winning': 'Premiados',
-      'Girls Love': 'Romance entre chicas', 'Boys Love': 'Romance entre chicos',
+      'Sci-Fi': 'Ciencia ficción', 'Horror': 'Terror',
+      'Thriller': 'Suspenso', 'Mystery': 'Misterio', 'Sports': 'Deportes',
+      'Supernatural': 'Sobrenatural', 'Slice of Life': 'Vida cotidiana',
+      'Psychological': 'Psicológico', 'Mecha': 'Mecha', 'Music': 'Música',
     };
-    final translatedGenres = genreNames.map((name) => genreMap[name] ?? name).toList();
-    final rating = double.tryParse((item['score'] ?? '').toString());
-    final title = (item['title_english'] ?? item['title'] ?? item['title_japanese'] ?? 'Anime sin título').toString();
-    final synopsis = (item['synopsis'] ?? item['background'] ?? 'Sin sinopsis disponible.').toString();
-    final year = item['year'] ?? from['year'] ?? 'Año N/D';
+    final rawGenres = item['genres'] is List ? item['genres'] as List : <dynamic>[];
+    final rawSynopsis = (item['description'] ?? 'Sin sinopsis disponible.')
+        .toString()
+        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'<[^>]*>'), '')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#039;', "'")
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>');
+    final scoreValue = item['averageScore'];
+    final scoreNumber = double.tryParse(scoreValue?.toString() ?? '');
     return AnimeData(
-      id: int.tryParse(item['mal_id']?.toString() ?? '') ?? 0,
-      title: title,
-      synopsis: synopsis,
-      image: (webp['large_image_url'] ?? jpg['large_image_url'] ?? webp['image_url'] ?? jpg['image_url'] ?? '').toString(),
-      score: rating == null ? 'N/D' : rating.toStringAsFixed(1),
+      id: int.tryParse(item['id']?.toString() ?? '') ?? 0,
+      title: (titles['english'] ?? titles['romaji'] ?? titles['native'] ?? 'Anime sin título').toString(),
+      synopsis: rawSynopsis,
+      image: (cover['extraLarge'] ?? cover['large'] ?? '').toString(),
+      score: scoreNumber == null ? 'N/D' : (scoreNumber / 10).toStringAsFixed(1),
       episodes: (item['episodes'] ?? 'N/D').toString(),
-      year: year.toString(),
-      genres: translatedGenres,
+      year: (date['year'] ?? item['seasonYear'] ?? 'Año N/D').toString(),
+      genres: rawGenres.map((g) => genreMap[g.toString()] ?? g.toString()).toList(),
     );
   }
 }
 
-Future<List<AnimeData>> fetchNexoraAnime({String query = '', String catalog = 'Populares'}) async {
-  Uri buildUri(String path, Map<String, String> params) => Uri.https('api.jikan.moe', '/v4/$path', params);
+Future<List<AnimeData>> fetchNexoraAnime({
+  String query = '',
+  String catalog = 'Populares',
+}) async {
   final trimmed = query.trim();
-  Uri uri;
-  if (trimmed.isNotEmpty) {
-    uri = buildUri('anime', {'q': trimmed, 'limit': '25', 'order_by': 'score', 'sort': 'desc', 'sfw': 'true'});
-  } else if (catalog == 'Tendencias') {
-    uri = buildUri('seasons/now', {'limit': '25', 'sfw': 'true'});
-  } else if (catalog == 'Próximos') {
-    uri = buildUri('seasons/upcoming', {'limit': '25', 'sfw': 'true'});
-  } else if (catalog == 'Mejor valorados') {
-    uri = buildUri('top/anime', {'limit': '25', 'sfw': 'true'});
-  } else {
-    uri = buildUri('top/anime', {'filter': 'bypopularity', 'limit': '25', 'sfw': 'true'});
-  }
-
-  final headers = const {
-    'Accept': 'application/json',
-    'User-Agent': 'NEXORA Android app (anime catalog)',
+  final sort = catalog == 'Tendencias'
+      ? 'TRENDING_DESC'
+      : catalog == 'Mejor valorados'
+          ? 'SCORE_DESC'
+          : catalog == 'Próximos'
+              ? 'START_DATE'
+              : 'POPULARITY_DESC';
+  final variables = <String, dynamic>{
+    'page': 1,
+    'perPage': 30,
+    'search': trimmed.isEmpty ? null : trimmed,
+    'sort': [sort],
+    'status': catalog == 'Próximos' && trimmed.isEmpty ? 'NOT_YET_RELEASED' : null,
+    'type': 'ANIME',
   };
-  var response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 25));
-  // Respaldo si el endpoint de temporada o ranking está temporalmente limitado.
-  if (response.statusCode != 200 && trimmed.isEmpty) {
-    final fallback = buildUri('anime', {'limit': '25', 'order_by': 'popularity', 'sort': 'asc', 'sfw': 'true'});
-    response = await http.get(fallback, headers: headers).timeout(const Duration(seconds: 25));
-  }
+  const graphQL = r'''query ($page: Int, $perPage: Int, $search: String,
+      $sort: [MediaSort], $status: MediaStatus, $type: MediaType) {
+    Page(page: $page, perPage: $perPage) {
+      media(search: $search, sort: $sort, status: $status,
+            type: $type, isAdult: false) {
+        id
+        title { english romaji native }
+        description(asHtml: false)
+        coverImage { extraLarge large }
+        averageScore
+        episodes
+        startDate { year }
+        seasonYear
+        genres
+      }
+    }
+  }''';
+  final response = await http.post(
+    Uri.https('graphql.anilist.co', '/'),
+    headers: const {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    },
+    body: jsonEncode({'query': graphQL, 'variables': variables}),
+  ).timeout(const Duration(seconds: 30));
   if (response.statusCode != 200) {
-    throw Exception('Jikan respondió HTTP ${response.statusCode}. Toca reintentar en unos segundos.');
+    throw Exception('AniList respondió HTTP ${response.statusCode}.');
   }
   final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-  final rawData = decoded['data'] is List ? decoded['data'] as List : <dynamic>[];
-  final items = rawData.whereType<Map>().map((item) => AnimeData.fromJikan(Map<String, dynamic>.from(item))).toList();
-  if (items.isEmpty && trimmed.isEmpty) {
-    final fallback = buildUri('anime', {'limit': '25', 'order_by': 'popularity', 'sort': 'asc', 'sfw': 'true'});
-    final retry = await http.get(fallback, headers: headers).timeout(const Duration(seconds: 25));
-    if (retry.statusCode == 200) {
-      final retryJson = jsonDecode(retry.body) as Map<String, dynamic>;
-      final retryData = retryJson['data'] is List ? retryJson['data'] as List : <dynamic>[];
-      return retryData.whereType<Map>().map((item) => AnimeData.fromJikan(Map<String, dynamic>.from(item))).toList();
-    }
+  if (decoded['errors'] is List && (decoded['errors'] as List).isNotEmpty) {
+    throw Exception('AniList rechazó la consulta del catálogo.');
   }
-  return items;
+  final data = decoded['data'] is Map
+      ? Map<String, dynamic>.from(decoded['data'])
+      : <String, dynamic>{};
+  final page = data['Page'] is Map
+      ? Map<String, dynamic>.from(data['Page'])
+      : <String, dynamic>{};
+  final rawMedia = page['media'] is List ? page['media'] as List : <dynamic>[];
+  return rawMedia.whereType<Map>().map((item) => AnimeData.fromAniList(
+      Map<String, dynamic>.from(item))).toList();
 }
 
 class AnimePage extends StatefulWidget {
@@ -2541,7 +2571,7 @@ class _AnimePageState extends State<AnimePage> {
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text(
-              'CATÁLOGO ANIME · KITSU',
+              'CATÁLOGO ANIME · ANILIST',
               style: TextStyle(color: Colors.white30, fontSize: 9),
             ),
           ),
