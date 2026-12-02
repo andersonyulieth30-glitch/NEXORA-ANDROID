@@ -2313,7 +2313,27 @@ class _AnimePageState extends State<AnimePage> {
     else { content = GridView.builder(padding: const EdgeInsets.all(14), itemCount: visible.length, gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: .60, crossAxisSpacing: 12, mainAxisSpacing: 14), itemBuilder: (context, index) {
       final anime = visible[index];
       return InkWell(onTap: () => _details(anime), borderRadius: BorderRadius.circular(15), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: double.infinity, child: anime.image.isEmpty ? Container(color: panel, child: const Icon(Icons.animation, size: 40, color: morado)) : Image.network(anime.image, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: panel, child: const Icon(Icons.animation, size: 40, color: morado))))),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox(
+              width: double.infinity,
+              child: anime.image.isEmpty
+                  ? Container(
+                      color: panel,
+                      child: const Icon(Icons.animation, size: 40, color: morado),
+                    )
+                  : Image.network(
+                      anime.image,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => Container(
+                        color: panel,
+                        child: const Icon(Icons.animation, size: 40, color: morado),
+                      ),
+                    ),
+            ),
+          ),
+        ),
         const SizedBox(height: 7), Text(anime.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)), Text('★ ${anime.score} · ${anime.year}', style: const TextStyle(color: azul, fontSize: 10)),
       ]));
     }); }
