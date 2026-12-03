@@ -2680,9 +2680,16 @@ class _AnimePageState extends State<AnimePage> {
                     decoration: BoxDecoration(color: const Color(0xFF111A30), borderRadius: BorderRadius.circular(17), border: Border.all(color: Colors.white.withOpacity(.07))),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Expanded(child: Stack(fit: StackFit.expand, children: [
-                        ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(17)), child: anime.image.isEmpty
-                          ? const ColoredBox(color: Color(0xFF18213A), child: Center(child: Icon(Icons.animation_rounded, color: morado, size: 42)))
-                          : Image.network(anime.image, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF18213A), child: Center(child: Icon(Icons.animation_rounded, color: morado, size: 42)))),
+                        ClipRRect(
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
+                          child: anime.image.isEmpty
+                              ? const ColoredBox(color: Color(0xFF18213A), child: Center(child: Icon(Icons.animation_rounded, color: morado, size: 42)))
+                              : Image.network(
+                                  anime.image,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF18213A), child: Center(child: Icon(Icons.animation_rounded, color: morado, size: 42))),
+                                ),
+                        ),
                         Positioned(left: 8, top: 8, child: Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4), decoration: BoxDecoration(color: Colors.black.withOpacity(.72), borderRadius: BorderRadius.circular(8)), child: Text('★ ${anime.score}', style: const TextStyle(color: Color(0xFFFFD166), fontSize: 10, fontWeight: FontWeight.bold)))),
                       ])),
                       Padding(padding: const EdgeInsets.fromLTRB(9, 8, 9, 10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
