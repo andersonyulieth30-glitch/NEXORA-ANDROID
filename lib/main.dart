@@ -2577,83 +2577,126 @@ class _AnimePageState extends State<AnimePage> {
     }
 
     return Scaffold(
+      backgroundColor: const Color(0xFF050817),
       appBar: AppBar(
-        title: const Row(
-          children: [
-            Icon(Icons.animation_rounded, color: azul),
-            SizedBox(width: 9),
-            Text('ANIME NEXORA'),
-          ],
-        ),
+        backgroundColor: const Color(0xFF050817),
+        elevation: 0,
+        title: const Row(children: [
+          Icon(Icons.animation_rounded, color: azul, size: 27),
+          SizedBox(width: 10),
+          Text('NEXORA ANIME', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+        ]),
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _search,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => _load(),
-                    decoration: InputDecoration(
-                      hintText: 'Buscar anime…',
-                      prefixIcon: const Icon(Icons.search),
-                      filled: true,
-                      fillColor: panel,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+            child: Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF182B58), Color(0xFF321B58), Color(0xFF111A30)],
+                  begin: Alignment.topLeft, end: Alignment.bottomRight,
+                ),
+                border: Border.all(color: azul.withOpacity(.28)),
+                boxShadow: [BoxShadow(color: morado.withOpacity(.16), blurRadius: 22, spreadRadius: 1)],
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('UN UNIVERSO DE HISTORIAS', style: TextStyle(color: azul, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                const SizedBox(height: 7),
+                const Text('Anime sin límites', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: Colors.white)),
+                const SizedBox(height: 5),
+                Text('Descubre aventuras, personajes y mundos increíbles.', style: TextStyle(color: Colors.white.withOpacity(.75), fontSize: 12)),
+                const SizedBox(height: 15),
+                TextField(
+                  controller: _search,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _load(),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    hintText: 'Buscar anime o película…',
+                    hintStyle: const TextStyle(color: Colors.white54, fontSize: 13),
+                    prefixIcon: const Icon(Icons.search, color: azul),
+                    suffixIcon: IconButton(onPressed: _load, icon: const Icon(Icons.arrow_forward_rounded, color: Colors.white)),
+                    filled: true, fillColor: const Color(0xFF080E20).withOpacity(.88),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
                   ),
                 ),
-                const SizedBox(width: 8),
-                IconButton.filled(onPressed: _load, icon: const Icon(Icons.search)),
-              ],
+              ]),
+            ),
+          )),
+          SliverToBoxAdapter(child: SizedBox(height: 44, child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 16), scrollDirection: Axis.horizontal,
+            itemCount: _catalogs.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, index) => ChoiceChip(
+              label: Text(_catalogs[index]), selected: _catalog == _catalogs[index],
+              onSelected: (_) { setState(() => _catalog = _catalogs[index]); _load(); },
+              selectedColor: morado.withOpacity(.34), backgroundColor: panel,
+              labelStyle: TextStyle(color: _catalog == _catalogs[index] ? Colors.white : Colors.white70, fontWeight: FontWeight.w700),
+              side: BorderSide(color: _catalog == _catalogs[index] ? morado : Colors.white12),
+            ),
+          ))),
+          SliverToBoxAdapter(child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 9),
+            child: Row(children: [
+              const Text('Explora por género', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+              const Spacer(),
+              Text('${visible.length} títulos', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+            ]),
+          )),
+          SliverToBoxAdapter(child: SizedBox(height: 40, child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 16), scrollDirection: Axis.horizontal,
+            itemCount: _genres.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 7),
+            itemBuilder: (_, index) => ChoiceChip(
+              label: Text(_genres[index]), selected: _genre == _genres[index],
+              onSelected: (_) => setState(() => _genre = _genres[index]),
+              selectedColor: azul.withOpacity(.25), backgroundColor: panel,
+              labelStyle: TextStyle(color: _genre == _genres[index] ? Colors.white : Colors.white60, fontSize: 11),
+              side: BorderSide(color: _genre == _genres[index] ? azul : Colors.white10),
+            ),
+          ))),
+          if (_loading) const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator(color: azul)))
+          else if (_error != null) SliverFillRemaining(hasScrollBody: false, child: Center(child: Padding(
+            padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.cloud_off_rounded, color: morado, size: 48), const SizedBox(height: 12),
+              Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+              const SizedBox(height: 14), ElevatedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: const Text('VOLVER A INTENTAR')),
+            ]),
+          )))
+          else if (visible.isEmpty) const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('No hay títulos para mostrar en este filtro.', style: TextStyle(color: Colors.white60))))
+          else SliverPadding(
+            padding: const EdgeInsets.fromLTRB(14, 15, 14, 24),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: .58, crossAxisSpacing: 12, mainAxisSpacing: 16),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final anime = visible[index];
+                return InkWell(
+                  onTap: () => _details(anime), borderRadius: BorderRadius.circular(17),
+                  child: Container(
+                    decoration: BoxDecoration(color: const Color(0xFF111A30), borderRadius: BorderRadius.circular(17), border: Border.all(color: Colors.white.withOpacity(.07))),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(child: Stack(fit: StackFit.expand, children: [
+                        ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(17)), child: anime.image.isEmpty
+                          ? const ColoredBox(color: Color(0xFF18213A), child: Center(child: Icon(Icons.animation_rounded, color: morado, size: 42)))
+                          : Image.network(anime.image, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF18213A), child: Center(child: Icon(Icons.animation_rounded, color: morado, size: 42)))),
+                        Positioned(left: 8, top: 8, child: Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4), decoration: BoxDecoration(color: Colors.black.withOpacity(.72), borderRadius: BorderRadius.circular(8)), child: Text('★ ${anime.score}', style: const TextStyle(color: Color(0xFFFFD166), fontSize: 10, fontWeight: FontWeight.bold)))),
+                      ])),
+                      Padding(padding: const EdgeInsets.fromLTRB(9, 8, 9, 10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(anime.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, height: 1.2)),
+                        const SizedBox(height: 5),
+                        Text('${anime.year}  ·  ${anime.episodes} episodios', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: azul, fontSize: 9, fontWeight: FontWeight.w600)),
+                      ])),
+                    ]),
+                  ),
+                );
+              }, childCount: visible.length),
             ),
           ),
-          SizedBox(
-            height: 42,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              scrollDirection: Axis.horizontal,
-              itemCount: _catalogs.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, index) => ChoiceChip(
-                label: Text(_catalogs[index]),
-                selected: _catalog == _catalogs[index],
-                onSelected: (_) { setState(() => _catalog = _catalogs[index]); _load(); },
-                selectedColor: morado.withOpacity(.30),
-              ),
-            ),
-          ),
-          const SizedBox(height: 5),
-          SizedBox(
-            height: 44,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              scrollDirection: Axis.horizontal,
-              itemCount: _genres.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, index) => ChoiceChip(
-                label: Text(_genres[index]),
-                selected: _genre == _genres[index],
-                onSelected: (_) => setState(() => _genre = _genres[index]),
-                selectedColor: azul.withOpacity(.25),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(child: content),
-          const Padding(
-            padding: EdgeInsets.only(bottom: 8),
-            child: Text(
-              'CATÁLOGO ANIME · ANILIST + KITSU',
-              style: TextStyle(color: Colors.white30, fontSize: 9),
-            ),
-          ),
+          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(bottom: 16), child: Center(child: Text('NEXORA · TU MUNDO. TU ENTRETENIMIENTO.', style: TextStyle(color: Colors.white30, fontSize: 9, letterSpacing: 1.1))))),
         ],
       ),
     );
