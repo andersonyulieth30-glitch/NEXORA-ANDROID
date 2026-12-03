@@ -2358,13 +2358,12 @@ Future<List<AnimeData>> _fetchKitsuAnime({
 }) async {
   final trimmed = query.trim();
   final params = <String, String>{
-    'page[limit]': '30',
+    'page[limit]': '20',
     'include': 'genres',
   };
   if (trimmed.isNotEmpty) params['filter[text]'] = trimmed;
   if (catalog == 'Próximos' && trimmed.isEmpty) {
-    params['filter[status]'] = 'upcoming';
-    params['sort'] = 'startDate';
+    params['sort'] = '-startDate';
   } else if (catalog == 'Mejor valorados') {
     params['sort'] = '-averageRating';
   } else if (catalog == 'Tendencias') {
@@ -2377,11 +2376,12 @@ Future<List<AnimeData>> _fetchKitsuAnime({
     Uri.https('kitsu.io', '/api/edge/anime', params),
     headers: const {
       'Accept': 'application/vnd.api+json',
+      'Content-Type': 'application/vnd.api+json',
       'User-Agent': 'NEXORA-Android/1.0',
     },
   ).timeout(const Duration(seconds: 25));
   if (response.statusCode != 200) {
-    throw Exception('Kitsu respondió HTTP ${response.statusCode}.');
+    throw Exception('Kitsu respondió HTTP ${response.statusCode}: ${response.body.length > 240 ? response.body.substring(0, 240) : response.body}');
   }
   final decoded = jsonDecode(response.body);
   if (decoded is! Map<String, dynamic>) {
