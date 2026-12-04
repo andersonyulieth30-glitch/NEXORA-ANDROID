@@ -2025,6 +2025,19 @@ class _MoviesPageState extends State<MoviesPage> {
   bool hasMore = true;
   int currentPage = 1;
   String? loadError;
+  String selectedGenre = 'Todas';
+
+  List<String> get genreOptions {
+    final genres = <String>{};
+    for (final movie in archiveMovies) {
+      for (final genre in movie.category.split(' · ')) {
+        final value = genre.trim();
+        if (value.isNotEmpty && value.toLowerCase() != 'película') genres.add(value);
+      }
+    }
+    final sorted = genres.toList()..sort();
+    return ['Todas', ...sorted];
+  }
 
   @override
   void initState() {
@@ -2039,6 +2052,7 @@ class _MoviesPageState extends State<MoviesPage> {
         loadError = null;
         currentPage = 1;
         hasMore = true;
+        selectedGenre = 'Todas';
       });
     }
     try {
@@ -2047,7 +2061,8 @@ class _MoviesPageState extends State<MoviesPage> {
       setState(() {
         archiveMovies = found;
         currentPage = 1;
-        hasMore = found.length == 24;
+        // Permite intentar la página siguiente aunque Trakt entregue menos de 24.
+        hasMore = found.isNotEmpty;
         loading = false;
         if (found.isEmpty) loadError = 'No encontramos películas. Prueba con otro título.';
       });
@@ -2080,7 +2095,8 @@ class _MoviesPageState extends State<MoviesPage> {
       setState(() {
         archiveMovies = [...archiveMovies, ...unique];
         currentPage = nextPage;
-        hasMore = found.length == 24 && unique.isNotEmpty;
+        // Se detiene solo cuando la API no trae más títulos nuevos.
+        hasMore = found.isNotEmpty && unique.isNotEmpty;
         loadingMore = false;
       });
     } catch (_) {
@@ -2096,10 +2112,14 @@ class _MoviesPageState extends State<MoviesPage> {
 
   List<MovieData> get filteredMovies {
     final query = searchController.text.toLowerCase().trim();
-    return archiveMovies.where((movie) =>
-      movie.title.toLowerCase().contains(query) ||
-      movie.description.toLowerCase().contains(query) ||
-      movie.year.toLowerCase().contains(query)).toList();
+    return archiveMovies.where((movie) {
+      final matchesQuery = movie.title.toLowerCase().contains(query) ||
+          movie.description.toLowerCase().contains(query) ||
+          movie.year.toLowerCase().contains(query);
+      final matchesGenre = selectedGenre == 'Todas' ||
+          movie.category.toLowerCase().contains(selectedGenre.toLowerCase());
+      return matchesQuery && matchesGenre;
+    }).toList();
   }
 
   @override
@@ -2141,11 +2161,39 @@ class _MoviesPageState extends State<MoviesPage> {
             decoration: InputDecoration(
               hintText: 'Buscar película...', prefixIcon: const Icon(Icons.search, color: azul),
               suffixIcon: searchController.text.isEmpty ? null : IconButton(
-                onPressed: () { searchController.clear(); setState(() {}); },
+                onPressed: () { searchController.clear(); setState(() => selectedGenre = 'Todas'); },
                 icon: const Icon(Icons.close, color: Colors.white60)),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          if (archiveMovies.isNotEmpty) SizedBox(
+            height: 38,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: genreOptions.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final genre = genreOptions[index];
+                final selected = selectedGenre == genre;
+                return ChoiceChip(
+                  label: Text(genre),
+                  selected: selected,
+                  onSelected: (_) => setState(() => selectedGenre = genre),
+                  selectedColor: azul.withOpacity(.22),
+                  backgroundColor: panel,
+                  labelStyle: TextStyle(
+                    color: selected ? azul : Colors.white70,
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                  ),
+                  side: BorderSide(color: selected ? azul : Colors.white24),
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
           const Text('CATÁLOGO: TRAKT · SINOPSIS EN ESPAÑOL',
             style: TextStyle(color: Colors.white38, fontSize: 9, letterSpacing: .5)),
           const SizedBox(height: 15),
@@ -2195,12 +2243,12 @@ class _MoviesPageState extends State<MoviesPage> {
                 crossAxisCount: 2, crossAxisSpacing: 13, mainAxisSpacing: 18, childAspectRatio: .61),
               itemBuilder: (context, index) => MoviePoster(movie: results[index]),
             ),
-            if (searchController.text.trim().isEmpty && hasMore)
+            if (searchController.text.trim().isEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 22),
                 child: Center(
                   child: OutlinedButton.icon(
-                    onPressed: loadingMore ? null : loadMoreMovies,
+                    onPressed: (loadingMore || !hasMore) ? null : loadMoreMovies,
                     icon: loadingMore
                         ? const SizedBox(
                             width: 17,
@@ -2212,11 +2260,15 @@ class _MoviesPageState extends State<MoviesPage> {
                           )
                         : const Icon(Icons.add_rounded),
                     label: Text(
-                      loadingMore ? 'CARGANDO...' : 'CARGAR MÁS PELÍCULAS',
+                      loadingMore
+                          ? 'CARGANDO...'
+                          : hasMore
+                              ? 'CARGAR MÁS PELÍCULAS'
+                              : 'NO HAY MÁS PELÍCULAS',
                     ),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: azul,
-                      side: BorderSide(color: azul.withOpacity(.6)),
+                      foregroundColor: hasMore ? azul : Colors.white54,
+                      side: BorderSide(color: hasMore ? azul.withOpacity(.6) : Colors.white24),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 22,
                         vertical: 14,
