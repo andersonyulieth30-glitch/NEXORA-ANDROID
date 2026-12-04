@@ -2315,6 +2315,28 @@ class AnimeData {
 
 }
 
+bool _isValidAnimeRecord(AnimeData anime) {
+  final title = anime.title.trim();
+  final normalizedTitle = title.toLowerCase();
+  final image = Uri.tryParse(anime.image.trim());
+  const invalidTitles = {
+    '',
+    'delete',
+    'deleted',
+    'null',
+    'undefined',
+    'anime sin título',
+    'untitled',
+  };
+  final hasValidImage = image != null &&
+      (image.scheme == 'https' || image.scheme == 'http') &&
+      image.host.isNotEmpty;
+  return anime.id > 0 &&
+      title.length > 1 &&
+      !invalidTitles.contains(normalizedTitle) &&
+      hasValidImage;
+}
+
 Future<List<AnimeData>> _fetchAniListAnime({String query = '', String catalog = 'Populares'}) async {
   final sort = catalog == 'Tendencias' ? 'TRENDING_DESC' : catalog == 'Mejor valorados' ? 'SCORE_DESC' : catalog == 'Próximos' ? 'POPULARITY_DESC' : 'POPULARITY_DESC';
   final variables = <String, dynamic>{
@@ -2349,7 +2371,11 @@ Future<List<AnimeData>> _fetchAniListAnime({String query = '', String catalog = 
   final data = decoded['data'] is Map ? Map<String, dynamic>.from(decoded['data']) : <String, dynamic>{};
   final page = data['Page'] is Map ? Map<String, dynamic>.from(data['Page']) : <String, dynamic>{};
   final media = page['media'] is List ? page['media'] as List : <dynamic>[];
-  return media.whereType<Map>().map((e) => AnimeData.fromAniList(Map<String, dynamic>.from(e))).toList();
+  return media
+      .whereType<Map>()
+      .map((e) => AnimeData.fromAniList(Map<String, dynamic>.from(e)))
+      .where(_isValidAnimeRecord)
+      .toList();
 }
 
 Future<List<AnimeData>> _fetchKitsuAnime({
@@ -2412,9 +2438,15 @@ Future<List<AnimeData>> _fetchKitsuAnime({
     }
   }
   final rawData = decoded['data'] is List ? decoded['data'] as List : <dynamic>[];
-  return rawData.whereType<Map>().map((item) => AnimeData.fromKitsu(
-      Map<String, dynamic>.from(item), genreNames))
-      .where((anime) => anime.id > 0 && anime.title.trim().isNotEmpty)
+  return rawData
+      .whereType<Map>()
+      .where((item) {
+        final attrs = item['attributes'];
+        return attrs is Map && attrs['nsfw'] != true;
+      })
+      .map((item) => AnimeData.fromKitsu(
+          Map<String, dynamic>.from(item), genreNames))
+      .where(_isValidAnimeRecord)
       .toList();
 }
 
