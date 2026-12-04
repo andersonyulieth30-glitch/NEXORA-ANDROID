@@ -174,30 +174,42 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         builder: (context, constraints) {
           final w = constraints.maxWidth;
           final h = constraints.maxHeight;
+          // Conservar la proporción original 2:3 de la portada.
+          final imageWidth = math.min(w, h * (2 / 3));
+          final imageHeight = imageWidth * 1.5;
+          final imageLeft = (w - imageWidth) / 2;
+          final imageTop = (h - imageHeight) / 2;
           return Stack(
             fit: StackFit.expand,
             children: [
-              // Imagen aprobada de la portada NEXORA.
-              Image.asset(
-                'nexora_portada.webp',
-                fit: BoxFit.fill,
-                errorBuilder: (context, error, stackTrace) => const ColoredBox(
-                  color: fondo,
-                  child: Center(
-                    child: Text(
-                      'No se pudo cargar la portada. Verifica el archivo nexora_portada.webp.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70),
+              const ColoredBox(color: fondo),
+              // Imagen centrada, sin estirarla ni recortarla.
+              Positioned(
+                left: imageLeft,
+                top: imageTop,
+                width: imageWidth,
+                height: imageHeight,
+                child: Image.asset(
+                  'nexora_portada.webp',
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stackTrace) => const ColoredBox(
+                    color: fondo,
+                    child: Center(
+                      child: Text(
+                        'No se pudo cargar la portada. Verifica el archivo nexora_portada.webp.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white70),
+                      ),
                     ),
                   ),
                 ),
               ),
-              // Zona táctil transparente sobre «Iniciar Sesión».
+              // Zona táctil alineada con «Iniciar Sesión» en la imagen.
               Positioned(
-                left: w * 0.085,
-                top: h * 0.615,
-                width: w * 0.83,
-                height: h * 0.087,
+                left: imageLeft + imageWidth * 0.085,
+                top: imageTop + imageHeight * 0.615,
+                width: imageWidth * 0.83,
+                height: imageHeight * 0.087,
                 child: Semantics(
                   button: true,
                   label: 'Iniciar sesión',
@@ -210,12 +222,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ),
                 ),
               ),
-              // Zona táctil transparente sobre «Crear Cuenta».
+              // Zona táctil alineada con «Crear Cuenta» en la imagen.
               Positioned(
-                left: w * 0.085,
-                top: h * 0.716,
-                width: w * 0.83,
-                height: h * 0.087,
+                left: imageLeft + imageWidth * 0.085,
+                top: imageTop + imageHeight * 0.716,
+                width: imageWidth * 0.83,
+                height: imageHeight * 0.087,
                 child: Semantics(
                   button: true,
                   label: 'Crear cuenta',
