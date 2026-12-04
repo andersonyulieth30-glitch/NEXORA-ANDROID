@@ -1299,6 +1299,9 @@ class MovieData {
   final String description;
   final String duration;
   final String image;
+  final String? videoUrl;
+  final String? licenseCredit;
+  final String? sourceUrl;
 
   const MovieData({
     required this.title,
@@ -1307,8 +1310,44 @@ class MovieData {
     required this.description,
     required this.duration,
     required this.image,
+    this.videoUrl,
+    this.licenseCredit,
+    this.sourceUrl,
   });
 }
+
+// Obra audiovisual con licencia abierta y reproducción directa.
+// Big Buck Bunny: Creative Commons Attribution 3.0 (CC BY 3.0).
+const List<MovieData> licensedMovies = [
+  MovieData(
+    title: 'Big Buck Bunny',
+    category: 'Animación · Familiar',
+    year: '2008',
+    description:
+        'Un conejo gigante y bonachón disfruta de una mañana tranquila en el bosque, hasta que tres traviesas criaturas convierten su paseo en una divertida persecución. Cortometraje animado de Blender Foundation.',
+    duration: '10 min',
+    image: 'https://peach.blender.org/wp-content/uploads/bbbscore_cover_small.jpg',
+    videoUrl:
+        'https://ia804502.us.archive.org/2/items/BigBuckBunny1280x720Stereo/big_buck_bunny_720_stereo.mp4',
+    licenseCredit:
+        '© copyright Blender Foundation / www.bigbuckbunny.org. Licencia Creative Commons Atribución 3.0 (CC BY 3.0).',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/Big_Buck_Bunny',
+  ),
+  MovieData(
+    title: 'Duck and Cover: Agáchate y cúbrete',
+    category: 'Documental · Historia',
+    year: '1951',
+    description:
+        'Cortometraje educativo de la época de la Guerra Fría que explica, mediante escenas y animación, las recomendaciones de seguridad civil de su tiempo.',
+    duration: '9 min',
+    image: 'https://archive.org/services/img/DuckandC1951',
+    videoUrl:
+        'https://archive.org/download/DuckandC1951/DuckandC1951_512kb.mp4',
+    licenseCredit:
+        'Prelinger Archives · Internet Archive. Obra identificada con Public Domain Mark.',
+    sourceUrl: 'https://archive.org/details/DuckandC1951',
+  ),
+];
 
 const List<MovieData> movies = [
   MovieData(
@@ -2008,6 +2047,25 @@ Future<List<MovieData>> loadTraktMovies({String query = '', int page = 1}) async
   return results;
 }
 
+// Combina Trakt con obras que sí tienen video autorizado.
+List<MovieData> mergeLicensedMovies(List<MovieData> traktMovies, String query) {
+  final term = query.trim().toLowerCase();
+  final playable = licensedMovies.where((movie) {
+    if (term.isEmpty) return true;
+    return movie.title.toLowerCase().contains(term) ||
+        movie.description.toLowerCase().contains(term) ||
+        movie.category.toLowerCase().contains(term) ||
+        movie.year.toLowerCase().contains(term);
+  }).toList();
+  final seen = <String>{};
+  final combined = <MovieData>[];
+  for (final movie in [...playable, ...traktMovies]) {
+    final key = '${movie.title.toLowerCase()}|${movie.year}';
+    if (seen.add(key)) combined.add(movie);
+  }
+  return combined;
+}
+
 // CATÁLOGO
 
 class MoviesPage extends StatefulWidget {
@@ -2059,18 +2117,22 @@ class _MoviesPageState extends State<MoviesPage> {
       final found = await loadTraktMovies(query: query, page: 1);
       if (!mounted) return;
       setState(() {
-        archiveMovies = found;
+        archiveMovies = mergeLicensedMovies(found, query);
         currentPage = 1;
         // Permite intentar la página siguiente aunque Trakt entregue menos de 24.
         hasMore = found.isNotEmpty;
         loading = false;
-        if (found.isEmpty) loadError = 'No encontramos películas. Prueba con otro título.';
+        if (archiveMovies.isEmpty) loadError = 'No encontramos películas. Prueba con otro título.';
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
+        archiveMovies = mergeLicensedMovies(const <MovieData>[], query);
         loading = false;
-        loadError = 'No fue posible cargar el catálogo de Trakt. Revisa tu conexión e inténtalo de nuevo.';
+        hasMore = false;
+        loadError = archiveMovies.isEmpty
+            ? 'No fue posible cargar el catálogo. Revisa tu conexión e inténtalo de nuevo.'
+            : 'Catálogo en línea no disponible. Puedes reproducir las obras con licencia abierta.';
       });
     }
   }
@@ -2436,6 +2498,9 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           'description': widget.movie.description,
           'duration': widget.movie.duration,
           'image': widget.movie.image,
+          'videoUrl': widget.movie.videoUrl,
+          'licenseCredit': widget.movie.licenseCredit,
+          'sourceUrl': widget.movie.sourceUrl,
           'savedAt': FieldValue.serverTimestamp(),
         });
       }
@@ -2464,10 +2529,22 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   void reproducirVideo() {
+    final videoUrl = widget.movie.videoUrl;
+    if (videoUrl == null || videoUrl.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Esta película aún no tiene una fuente de reproducción autorizada.'),
+        ),
+      );
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PlayerScreen(title: widget.movie.title),
+        builder: (_) => PlayerScreen(
+          title: widget.movie.title,
+          videoUrl: videoUrl,
+        ),
       ),
     );
   }
@@ -2604,10 +2681,16 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     width: double.infinity,
                     height: 54,
                     child: ElevatedButton.icon(
-                      onPressed: reproducirVideo,
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text(
-                        'VIDEO DE PRUEBA',
+                      onPressed: movie.videoUrl == null ? null : reproducirVideo,
+                      icon: Icon(
+                        movie.videoUrl == null
+                            ? Icons.lock_outline_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
+                      label: Text(
+                        movie.videoUrl == null
+                            ? 'REPRODUCCIÓN NO DISPONIBLE'
+                            : 'REPRODUCIR PELÍCULA',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           letterSpacing: 1.3,
@@ -2622,6 +2705,22 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                       ),
                     ),
                   ),
+                  if (movie.licenseCredit != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      movie.licenseCredit!,
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 10,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      'Fuente: ${movie.sourceUrl ?? 'Fuente no disponible'}',
+                      style: const TextStyle(color: Colors.white38, fontSize: 10),
+                    ),
+                  ],
                   const SizedBox(height: 13),
                   Builder(
                     builder: (context) {
@@ -3360,6 +3459,9 @@ class LibraryPage extends StatelessWidget {
                           description: data['description'] as String? ?? '',
                           duration: data['duration'] as String? ?? '',
                           image: data['image'] as String? ?? '',
+                          videoUrl: data['videoUrl'] as String?,
+                          licenseCredit: data['licenseCredit'] as String?,
+                          sourceUrl: data['sourceUrl'] as String?,
                         );
 
                         return Container(
