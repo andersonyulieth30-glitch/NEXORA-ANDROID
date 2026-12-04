@@ -1,6 +1,5 @@
 
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -175,54 +174,30 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         builder: (context, constraints) {
           final w = constraints.maxWidth;
           final h = constraints.maxHeight;
-          // Conservar la proporción original 2:3 de la portada.
-          final imageWidth = math.min(w, h * (2 / 3));
-          final imageHeight = imageWidth * 1.5;
-          final imageLeft = (w - imageWidth) / 2;
-          final imageTop = (h - imageHeight) / 2;
           return Stack(
             fit: StackFit.expand,
             children: [
-              // Fondo ampliado y desenfocado para eliminar las franjas vacías.
-              Positioned.fill(
-                child: ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                  child: Image.asset(
-                    'nexora_portada.webp',
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-              const Positioned.fill(
-                child: ColoredBox(color: Color(0x99050817)),
-              ),
-              // Arte principal completo, centrado y sin deformarlo.
-              Positioned(
-                left: imageLeft,
-                top: imageTop,
-                width: imageWidth,
-                height: imageHeight,
-                child: Image.asset(
-                  'nexora_portada.webp',
-                  fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) => const ColoredBox(
-                    color: fondo,
-                    child: Center(
-                      child: Text(
-                        'No se pudo cargar la portada. Verifica el archivo nexora_portada.webp.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white70),
-                      ),
+              // Imagen aprobada de la portada NEXORA.
+              Image.asset(
+                'nexora_portada.webp',
+                fit: BoxFit.fill,
+                errorBuilder: (context, error, stackTrace) => const ColoredBox(
+                  color: fondo,
+                  child: Center(
+                    child: Text(
+                      'No se pudo cargar la portada. Verifica el archivo nexora_portada.webp.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white70),
                     ),
                   ),
                 ),
               ),
-              // Zona táctil alineada con «Iniciar Sesión» en la imagen.
+              // Zona táctil transparente sobre «Iniciar Sesión».
               Positioned(
-                left: imageLeft + imageWidth * 0.085,
-                top: imageTop + imageHeight * 0.615,
-                width: imageWidth * 0.83,
-                height: imageHeight * 0.087,
+                left: w * 0.085,
+                top: h * 0.615,
+                width: w * 0.83,
+                height: h * 0.087,
                 child: Semantics(
                   button: true,
                   label: 'Iniciar sesión',
@@ -235,12 +210,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ),
                 ),
               ),
-              // Zona táctil alineada con «Crear Cuenta» en la imagen.
+              // Zona táctil transparente sobre «Crear Cuenta».
               Positioned(
-                left: imageLeft + imageWidth * 0.085,
-                top: imageTop + imageHeight * 0.716,
-                width: imageWidth * 0.83,
-                height: imageHeight * 0.087,
+                left: w * 0.085,
+                top: h * 0.716,
+                width: w * 0.83,
+                height: h * 0.087,
                 child: Semantics(
                   button: true,
                   label: 'Crear cuenta',
