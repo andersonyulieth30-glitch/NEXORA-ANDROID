@@ -1299,7 +1299,6 @@ class MovieData {
   final String description;
   final String duration;
   final String image;
-  final String videoUrl;
 
   const MovieData({
     required this.title,
@@ -1308,7 +1307,6 @@ class MovieData {
     required this.description,
     required this.duration,
     required this.image,
-    this.videoUrl = '',
   });
 }
 
@@ -1948,15 +1946,15 @@ class HomePage extends StatelessWidget {
 // Client ID público de la aplicación NEXORA (autenticación PKCE; no hay Client Secret).
 const String traktClientId = 'ZADeKGYMPI9YP1IKaFnN1cJB236p3r6ESLOBD4YNvuc';
 
-Future<List<MovieData>> loadTraktMovies({String query = ''}) async {
+Future<List<MovieData>> loadTraktMovies({String query = '', int page = 1}) async {
   final headers = {
     'Content-Type': 'application/json',
     'trakt-api-version': '2',
     'trakt-api-key': traktClientId,
   };
   final endpoint = query.trim().isEmpty
-      ? Uri.https('api.trakt.tv', '/movies/trending', {'page': '1', 'limit': '24', 'extended': 'full'})
-      : Uri.https('api.trakt.tv', '/search/movie', {'query': query.trim(), 'page': '1', 'limit': '24', 'extended': 'full'});
+      ? Uri.https('api.trakt.tv', '/movies/trending', {'page': page.toString(), 'limit': '24', 'extended': 'full'})
+      : Uri.https('api.trakt.tv', '/search/movie', {'query': query.trim(), 'page': page.toString(), 'limit': '24', 'extended': 'full'});
   final response = await http.get(endpoint, headers: headers).timeout(const Duration(seconds: 25));
   if (response.statusCode != 200) {
     throw Exception('Trakt respondió ${response.statusCode}.');
@@ -2023,6 +2021,9 @@ class _MoviesPageState extends State<MoviesPage> {
   final searchController = TextEditingController();
   List<MovieData> archiveMovies = [];
   bool loading = true;
+  bool loadingMore = false;
+  bool hasMore = true;
+  int currentPage = 1;
   String? loadError;
 
   @override
@@ -2036,13 +2037,17 @@ class _MoviesPageState extends State<MoviesPage> {
       setState(() {
         loading = true;
         loadError = null;
+        currentPage = 1;
+        hasMore = true;
       });
     }
     try {
-      final found = await loadTraktMovies(query: query);
+      final found = await loadTraktMovies(query: query, page: 1);
       if (!mounted) return;
       setState(() {
         archiveMovies = found;
+        currentPage = 1;
+        hasMore = found.length == 24;
         loading = false;
         if (found.isEmpty) loadError = 'No encontramos películas. Prueba con otro título.';
       });
@@ -2052,6 +2057,40 @@ class _MoviesPageState extends State<MoviesPage> {
         loading = false;
         loadError = 'No fue posible cargar el catálogo de Trakt. Revisa tu conexión e inténtalo de nuevo.';
       });
+    }
+  }
+
+
+  Future<void> loadMoreMovies() async {
+    if (loading || loadingMore || !hasMore ||
+        searchController.text.trim().isNotEmpty) return;
+
+    setState(() => loadingMore = true);
+    try {
+      final nextPage = currentPage + 1;
+      final found = await loadTraktMovies(page: nextPage);
+      if (!mounted) return;
+
+      final known = archiveMovies
+          .map((movie) => '${movie.title.toLowerCase()}|${movie.year}')
+          .toSet();
+      final unique = found.where((movie) =>
+          known.add('${movie.title.toLowerCase()}|${movie.year}')).toList();
+
+      setState(() {
+        archiveMovies = [...archiveMovies, ...unique];
+        currentPage = nextPage;
+        hasMore = found.length == 24 && unique.isNotEmpty;
+        loadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => loadingMore = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No se pudieron cargar más películas. Inténtalo de nuevo.'),
+        ),
+      );
     }
   }
 
@@ -2156,6 +2195,39 @@ class _MoviesPageState extends State<MoviesPage> {
                 crossAxisCount: 2, crossAxisSpacing: 13, mainAxisSpacing: 18, childAspectRatio: .61),
               itemBuilder: (context, index) => MoviePoster(movie: results[index]),
             ),
+            if (searchController.text.trim().isEmpty && hasMore)
+              Padding(
+                padding: const EdgeInsets.only(top: 22),
+                child: Center(
+                  child: OutlinedButton.icon(
+                    onPressed: loadingMore ? null : loadMoreMovies,
+                    icon: loadingMore
+                        ? const SizedBox(
+                            width: 17,
+                            height: 17,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: azul,
+                            ),
+                          )
+                        : const Icon(Icons.add_rounded),
+                    label: Text(
+                      loadingMore ? 'CARGANDO...' : 'CARGAR MÁS PELÍCULAS',
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: azul,
+                      side: BorderSide(color: azul.withOpacity(.6)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
           if (!loading && loadError == null && results.isEmpty)
             const Padding(padding: EdgeInsets.symmetric(vertical: 45), child: Text(
@@ -2338,7 +2410,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PlayerScreen(title: widget.movie.title, videoUrl: widget.movie.videoUrl),
+        builder: (_) => PlayerScreen(title: widget.movie.title),
       ),
     );
   }
@@ -2475,18 +2547,18 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     width: double.infinity,
                     height: 54,
                     child: ElevatedButton.icon(
-                      onPressed: movie.videoUrl.trim().isEmpty ? null : reproducirVideo,
-                      icon: Icon(movie.videoUrl.trim().isEmpty ? Icons.hourglass_empty_rounded : Icons.play_arrow_rounded),
-                      label: Text(
-                        movie.videoUrl.trim().isEmpty ? 'REPRODUCCIÓN NO DISPONIBLE' : 'REPRODUCIR',
+                      onPressed: reproducirVideo,
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text(
+                        'VIDEO DE PRUEBA',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           letterSpacing: 1.3,
                         ),
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: movie.videoUrl.trim().isEmpty ? panel : azul,
-                        foregroundColor: movie.videoUrl.trim().isEmpty ? Colors.white54 : fondo,
+                        backgroundColor: azul,
+                        foregroundColor: fondo,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(15),
                         ),
@@ -2562,16 +2634,16 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 }
 
-// REPRODUCTOR
-
+// REPRODUCTOR NEXORA
+// La reproducción solo inicia cuando se proporciona una URL autorizada.
 class PlayerScreen extends StatefulWidget {
   final String title;
-  final String videoUrl;
+  final String? videoUrl;
 
   const PlayerScreen({
     super.key,
     required this.title,
-    this.videoUrl = '',
+    this.videoUrl,
   });
 
   @override
@@ -2586,18 +2658,27 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.videoUrl.trim().isNotEmpty) {
-      controller = VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl.trim()));
-      _initializePlayer();
-    }
+    _initializePlayer();
   }
 
   Future<void> _initializePlayer() async {
+    final source = widget.videoUrl?.trim() ?? '';
+    if (source.isEmpty) return;
+
+    final uri = Uri.tryParse(source);
+    if (uri == null || !uri.hasScheme ||
+        (uri.scheme != 'https' && uri.scheme != 'http')) {
+      setState(() => hasError = true);
+      return;
+    }
+
+    final player = VideoPlayerController.networkUrl(uri);
+    controller = player;
     try {
-      await controller!.initialize();
+      await player.initialize();
       if (!mounted) return;
       setState(() => initialized = true);
-      await controller!.play();
+      await player.play();
     } catch (_) {
       if (mounted) setState(() => hasError = true);
     }
@@ -2607,7 +2688,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
     final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
     final hours = duration.inHours;
-    return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
+    if (hours > 0) return '$hours:$minutes:$seconds';
+    return '$minutes:$seconds';
   }
 
   @override
@@ -2618,7 +2700,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final video = controller;
+    final player = controller;
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -2627,87 +2709,135 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
       body: SafeArea(
         child: Center(
-          child: widget.videoUrl.trim().isEmpty
+          child: hasError
               ? const Padding(
-                  padding: EdgeInsets.all(28),
+                  padding: EdgeInsets.all(25),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.movie_outlined, color: azul, size: 58),
-                      SizedBox(height: 18),
+                      Icon(Icons.error_outline, color: azul, size: 55),
+                      SizedBox(height: 15),
                       Text(
-                        'ESTE TÍTULO AÚN NO TIENE VIDEO DISPONIBLE',
+                        'No se pudo cargar esta fuente de video.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1.1),
+                        style: TextStyle(color: Colors.white),
                       ),
-                      SizedBox(height: 10),
+                      SizedBox(height: 8),
                       Text(
-                        'Añadiremos aquí películas con fuentes de reproducción autorizadas.',
+                        'Comprueba que el enlace sea válido y que permita la reproducción.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white60, height: 1.5),
+                        style: TextStyle(color: Colors.white60),
                       ),
                     ],
                   ),
                 )
-              : hasError
+              : player == null
                   ? const Padding(
-                      padding: EdgeInsets.all(25),
+                      padding: EdgeInsets.all(28),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.error_outline, color: azul, size: 55),
-                          SizedBox(height: 15),
-                          Text('No se pudo cargar el video.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
-                          SizedBox(height: 8),
-                          Text('Comprueba tu conexión o inténtalo más tarde.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)),
+                          Icon(Icons.movie_creation_outlined, color: azul, size: 58),
+                          SizedBox(height: 18),
+                          Text(
+                            'PELÍCULA EN PREPARACIÓN',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: azul,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.4,
+                            ),
+                          ),
+                          SizedBox(height: 10),
+                          Text(
+                            'Esta película todavía no tiene una fuente de reproducción autorizada vinculada.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.white70, height: 1.5),
+                          ),
                         ],
                       ),
                     )
-                  : !initialized || video == null
+                  : !initialized
                       ? const Column(
                           mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             CircularProgressIndicator(color: azul),
                             SizedBox(height: 18),
-                            Text('CARGANDO VIDEO...', style: TextStyle(color: Colors.white70, letterSpacing: 1.5)),
+                            Text(
+                              'CARGANDO VIDEO...',
+                              style: TextStyle(color: Colors.white70),
+                            ),
                           ],
                         )
                       : Column(
                           mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            AspectRatio(aspectRatio: video.value.aspectRatio, child: VideoPlayer(video)),
+                            AspectRatio(
+                              aspectRatio: player.value.aspectRatio,
+                              child: VideoPlayer(player),
+                            ),
                             Padding(
                               padding: const EdgeInsets.fromLTRB(18, 15, 18, 5),
                               child: VideoProgressIndicator(
-                                video,
+                                player,
                                 allowScrubbing: true,
-                                colors: const VideoProgressColors(playedColor: azul, bufferedColor: Colors.white30, backgroundColor: Colors.white12),
+                                colors: const VideoProgressColors(
+                                  playedColor: azul,
+                                  bufferedColor: Colors.white30,
+                                  backgroundColor: Colors.white12,
+                                ),
                               ),
                             ),
                             ValueListenableBuilder<VideoPlayerValue>(
-                              valueListenable: video,
-                              builder: (context, value, child) => Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 18),
-                                child: Row(
-                                  children: [
-                                    Text(formatTime(value.position), style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                                    const Spacer(),
-                                    IconButton(
-                                      onPressed: () async {
-                                        if (value.isPlaying) {
-                                          await video.pause();
-                                        } else {
-                                          if (value.isCompleted) await video.seekTo(Duration.zero);
-                                          await video.play();
-                                        }
-                                      },
-                                      icon: Icon(value.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill, color: azul, size: 55),
-                                    ),
-                                    const Spacer(),
-                                    Text(formatTime(value.duration), style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                                  ],
-                                ),
-                              ),
+                              valueListenable: player,
+                              builder: (context, value, child) {
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                                  child: Row(
+                                    children: [
+                                      Text(
+                                        formatTime(value.position),
+                                        style: const TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      IconButton(
+                                        onPressed: () async {
+                                          if (value.isPlaying) {
+                                            await player.pause();
+                                          } else {
+                                            if (value.isCompleted) {
+                                              await player.seekTo(Duration.zero);
+                                            }
+                                            await player.play();
+                                          }
+                                        },
+                                        icon: Icon(
+                                          value.isPlaying
+                                              ? Icons.pause_circle_filled
+                                              : Icons.play_circle_fill,
+                                          color: azul,
+                                          size: 55,
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      Text(
+                                        formatTime(value.duration),
+                                        style: const TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
                             ),
                           ],
                         ),
