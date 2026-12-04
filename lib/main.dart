@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -144,22 +145,17 @@ class WelcomeScreen extends StatefulWidget {
   State<WelcomeScreen> createState() => _WelcomeScreenState();
 }
 
-class _WelcomeScreenState extends State<WelcomeScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController animation;
-
+class _WelcomeScreenState extends State<WelcomeScreen> {
   @override
   void initState() {
     super.initState();
-    animation = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 3),
-    )..repeat(reverse: true);
+    // La portada se muestra a pantalla completa, sin la barra del teléfono.
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
 
   @override
   void dispose() {
-    animation.dispose();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -176,187 +172,79 @@ class _WelcomeScreenState extends State<WelcomeScreen>
       backgroundColor: fondo,
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final compact = constraints.maxHeight < 760;
-          final mascotHeight = compact ? 225.0 : 295.0;
+          final w = constraints.maxWidth;
+          final h = constraints.maxHeight;
           return Stack(
+            fit: StackFit.expand,
             children: [
-              const Positioned.fill(child: CustomPaint(painter: StarPainter())),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: const Alignment(0, -0.12),
-                      radius: 1.15,
-                      colors: [
-                        const Color(0xFF123D83).withOpacity(0.78),
-                        const Color(0xFF171044).withOpacity(0.86),
-                        const Color(0xFF030615),
-                      ],
+              // Imagen aprobada de la portada NEXORA.
+              Image.asset(
+                'nexora_portada.webp',
+                fit: BoxFit.fill,
+                errorBuilder: (context, error, stackTrace) => const ColoredBox(
+                  color: fondo,
+                  child: Center(
+                    child: Text(
+                      'No se pudo cargar la portada. Verifica el archivo nexora_portada.webp.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white70),
                     ),
                   ),
                 ),
               ),
-              SafeArea(
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(22, compact ? 8 : 13, 22, 20),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight - (compact ? 28 : 33),
+              // Zona táctil transparente sobre «Iniciar Sesión».
+              Positioned(
+                left: w * 0.085,
+                top: h * 0.615,
+                width: w * 0.83,
+                height: h * 0.087,
+                child: Semantics(
+                  button: true,
+                  label: 'Iniciar sesión',
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(60),
+                      onTap: () => abrirAcceso('Iniciar sesión'),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Container(
-                              decoration: BoxDecoration(
-                                color: const Color(0x66101836),
-                                shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white24),
-                              ),
-                              child: IconButton(
-                                tooltip: 'Configuración',
-                                onPressed: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Configuración próximamente.'),
-                                    ),
-                                  );
-                                },
-                                icon: const Icon(
-                                  Icons.settings_rounded,
-                                  color: Colors.white,
-                                  size: 25,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: compact ? 0 : 4),
-                        Column(
-                          children: [
-                            AnimatedBuilder(
-                              animation: animation,
-                              builder: (context, child) {
-                                return Transform.scale(
-                                  scale: 1 + animation.value * 0.035,
-                                  child: child,
-                                );
-                              },
-                              child: const NexoraLogo(size: 88),
-                            ),
-                            const SizedBox(height: 3),
-                            ShaderMask(
-                              shaderCallback: (bounds) => const LinearGradient(
-                                colors: [Colors.white, Color(0xFFBBD8FF), azul, morado],
-                              ).createShader(bounds),
-                              child: Text(
-                                'NEXORA',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: compact ? 39 : 46,
-                                  height: 1,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 4.2,
-                                  shadows: const [Shadow(color: azul, blurRadius: 25)],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 9),
-                            const Text(
-                              'Tu mundo. Tu entretenimiento.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                fontStyle: FontStyle.italic,
-                                letterSpacing: 0.4,
-                                shadows: [Shadow(color: morado, blurRadius: 12)],
-                              ),
-                            ),
-                            const SizedBox(height: 13),
-                            Container(
-                              width: 190,
-                              height: 3,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(5),
-                                gradient: const LinearGradient(colors: [azul, morado]),
-                                boxShadow: const [BoxShadow(color: azul, blurRadius: 12)],
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: compact ? 0 : 7),
-                        SizedBox(
-                          height: mascotHeight,
-                          child: const WelcomeMascot(),
-                        ),
-                        Column(
-                          children: [
-                            NeonButton(
-                              text: 'Iniciar Sesión',
-                              icon: Icons.person_rounded,
-                              color: azul,
-                              onTap: () => abrirAcceso('Iniciar sesión'),
-                            ),
-                            const SizedBox(height: 13),
-                            NeonButton(
-                              text: 'Crear Cuenta',
-                              icon: Icons.person_add_alt_1_rounded,
-                              color: morado,
-                              onTap: () => abrirAcceso('Crear cuenta'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        Container(
-                          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 5),
-                          decoration: BoxDecoration(
-                            color: const Color(0xCC080F27),
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(color: azul.withOpacity(0.45), width: 1.2),
-                            boxShadow: [
-                              BoxShadow(color: azul.withOpacity(0.12), blurRadius: 18),
-                            ],
-                          ),
-                          child: const Row(
-                            children: [
-                              WelcomeCategory(icon: Icons.movie_creation_rounded, label: 'Películas'),
-                              WelcomeDivider(),
-                              WelcomeCategory(icon: Icons.live_tv_rounded, label: 'Series'),
-                              WelcomeDivider(),
-                              WelcomeCategory(icon: Icons.sports_esports_rounded, label: 'Juegos'),
-                              WelcomeDivider(),
-                              WelcomeCategory(icon: Icons.star_rounded, label: 'Y mucho más...'),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 17),
-                        Row(
-                          children: [
-                            const Expanded(child: NeonLine()),
-                            const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 12),
-                              child: Text(
-                                'DISFRUTA  ·  EXPLORA  ·  DESCUBRE',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: azul,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 2.0,
-                                ),
-                              ),
-                            ),
-                            const Expanded(child: NeonLine()),
-                          ],
-                        ),
-                      ],
+                  ),
+                ),
+              ),
+              // Zona táctil transparente sobre «Crear Cuenta».
+              Positioned(
+                left: w * 0.085,
+                top: h * 0.716,
+                width: w * 0.83,
+                height: h * 0.087,
+                child: Semantics(
+                  button: true,
+                  label: 'Crear cuenta',
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(60),
+                      onTap: () => abrirAcceso('Crear cuenta'),
                     ),
+                  ),
+                ),
+              ),
+              // Configuración accesible sin alterar el arte de la portada.
+              Positioned(
+                top: h * 0.012,
+                right: w * 0.025,
+                child: IconButton(
+                  tooltip: 'Configuración',
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Configuración próximamente.'),
+                      ),
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.settings_rounded,
+                    color: Colors.white70,
+                    size: 23,
                   ),
                 ),
               ),
