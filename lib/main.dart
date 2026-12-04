@@ -1,5 +1,6 @@
 
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -182,8 +183,20 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           return Stack(
             fit: StackFit.expand,
             children: [
-              const ColoredBox(color: fondo),
-              // Imagen centrada, sin estirarla ni recortarla.
+              // Fondo ampliado y desenfocado para eliminar las franjas vacías.
+              Positioned.fill(
+                child: ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: Image.asset(
+                    'nexora_portada.webp',
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+              const Positioned.fill(
+                child: ColoredBox(color: Color(0x99050817)),
+              ),
+              // Arte principal completo, centrado y sin deformarlo.
               Positioned(
                 left: imageLeft,
                 top: imageTop,
