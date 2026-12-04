@@ -2077,13 +2077,15 @@ class _MoviesPageState extends State<MoviesPage> {
 
 
   Future<void> loadMoreMovies() async {
-    if (loading || loadingMore || !hasMore ||
-        searchController.text.trim().isNotEmpty) return;
+    if (loading || loadingMore || !hasMore) return;
 
     setState(() => loadingMore = true);
     try {
       final nextPage = currentPage + 1;
-      final found = await loadTraktMovies(page: nextPage);
+      final found = await loadTraktMovies(
+        query: searchController.text.trim(),
+        page: nextPage,
+      );
       if (!mounted) return;
 
       final known = archiveMovies
@@ -2161,7 +2163,10 @@ class _MoviesPageState extends State<MoviesPage> {
             decoration: InputDecoration(
               hintText: 'Buscar película...', prefixIcon: const Icon(Icons.search, color: azul),
               suffixIcon: searchController.text.isEmpty ? null : IconButton(
-                onPressed: () { searchController.clear(); setState(() => selectedGenre = 'Todas'); },
+                onPressed: () {
+                searchController.clear();
+                loadMovies();
+              },
                 icon: const Icon(Icons.close, color: Colors.white60)),
             ),
           ),
@@ -2243,7 +2248,7 @@ class _MoviesPageState extends State<MoviesPage> {
                 crossAxisCount: 2, crossAxisSpacing: 13, mainAxisSpacing: 18, childAspectRatio: .61),
               itemBuilder: (context, index) => MoviePoster(movie: results[index]),
             ),
-            if (searchController.text.trim().isEmpty)
+            if (results.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 22),
                 child: Center(
