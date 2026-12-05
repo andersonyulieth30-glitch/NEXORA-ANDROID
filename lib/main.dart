@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 import 'package:http/http.dart' as http;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'nexora_webview_player.dart';
 import 'dart:convert';
 
 Future<void> main() async {
@@ -2353,7 +2354,7 @@ class _AnimePageState extends State<AnimePage> {
 // Client ID público de la aplicación NEXORA (autenticación PKCE; no hay Client Secret).
 const String traktClientId = 'ZADeKGYMPI9YP1IKaFnN1cJB236p3r6ESLOBD4YNvuc';
 
-Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'trending'}) async {
+Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'trending', int page = 1}) async {
   final headers = {
     'Content-Type': 'application/json',
     'trakt-api-version': '2',
@@ -2361,8 +2362,8 @@ Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'tr
   };
   final safeCatalog = const {'trending', 'popular', 'anticipated', 'boxoffice'}.contains(catalog) ? catalog : 'trending';
   final endpoint = query.trim().isEmpty
-      ? Uri.https('api.trakt.tv', '/movies/$safeCatalog', {'page': '1', 'limit': '40', 'extended': 'full'})
-      : Uri.https('api.trakt.tv', '/search/movie', {'query': query.trim(), 'page': '1', 'limit': '40', 'extended': 'full'});
+      ? Uri.https('api.trakt.tv', '/movies/$safeCatalog', {'page': page.toString(), 'limit': '40', 'extended': 'full'})
+      : Uri.https('api.trakt.tv', '/search/movie', {'query': query.trim(), 'page': page.toString(), 'limit': '40', 'extended': 'full'});
   final response = await http.get(endpoint, headers: headers).timeout(const Duration(seconds: 25));
   if (response.statusCode != 200) {
     throw Exception('Trakt respondió ${response.statusCode}.');
@@ -2440,6 +2441,10 @@ class _MoviesPageState extends State<MoviesPage> {
   final searchController = TextEditingController();
   List<MovieData> archiveMovies = [];
   bool loading = true;
+  bool loadingMore = false;
+  bool hasMore = true;
+  int currentPage = 1;
+  String currentQuery = '';
   String selectedGenre = 'Todas';
   String selectedCatalog = 'trending';
   String? loadError;
@@ -2451,18 +2456,25 @@ class _MoviesPageState extends State<MoviesPage> {
   }
 
   Future<void> loadMovies({String query = ''}) async {
+    currentQuery = query.trim();
     if (mounted) {
       setState(() {
         loading = true;
+        loadingMore = false;
+        hasMore = true;
+        currentPage = 1;
+        archiveMovies = [];
         loadError = null;
       });
     }
     try {
-      final found = await loadTraktMovies(query: query, catalog: selectedCatalog);
+      final found = await loadTraktMovies(
+        query: currentQuery, catalog: selectedCatalog, page: 1);
       if (!mounted) return;
       setState(() {
         archiveMovies = found;
         loading = false;
+        hasMore = found.length >= 40;
         if (found.isEmpty) loadError = 'No encontramos películas. Prueba con otro título.';
       });
     } catch (_) {
@@ -2471,6 +2483,28 @@ class _MoviesPageState extends State<MoviesPage> {
         loading = false;
         loadError = 'No fue posible cargar el catálogo de Trakt. Revisa tu conexión e inténtalo de nuevo.';
       });
+    }
+  }
+
+  Future<void> loadMoreMovies() async {
+    if (loading || loadingMore || !hasMore) return;
+    setState(() => loadingMore = true);
+    final nextPage = currentPage + 1;
+    try {
+      final found = await loadTraktMovies(
+        query: currentQuery, catalog: selectedCatalog, page: nextPage);
+      if (!mounted) return;
+      setState(() {
+        archiveMovies.addAll(found);
+        currentPage = nextPage;
+        hasMore = found.length >= 40;
+        loadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => loadingMore = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No pudimos cargar más películas. Inténtalo de nuevo.')));
     }
   }
 
@@ -2506,8 +2540,16 @@ class _MoviesPageState extends State<MoviesPage> {
           Text('CINE NEXORA', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.6)),
         ]),
         iconTheme: const IconThemeData(color: azul),
-        actions: [IconButton(onPressed: loading ? null : loadMovies,
-          icon: const Icon(Icons.refresh_rounded, color: azul), tooltip: 'Actualizar catálogo')],
+        actions: [
+          IconButton(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(
+              builder: (_) => const NexoraWebViewPlayer.cuevanaTest())),
+            icon: const Icon(Icons.play_circle_outline_rounded, color: morado),
+            tooltip: 'Probar Cuevana en WebView',
+          ),
+          IconButton(onPressed: loading ? null : () => loadMovies(query: currentQuery),
+            icon: const Icon(Icons.refresh_rounded, color: azul), tooltip: 'Actualizar catálogo'),
+        ],
       ),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 30),
@@ -2525,7 +2567,7 @@ class _MoviesPageState extends State<MoviesPage> {
             decoration: InputDecoration(
               hintText: 'Buscar película...', prefixIcon: const Icon(Icons.search, color: azul),
               suffixIcon: searchController.text.isEmpty ? null : IconButton(
-                onPressed: () { searchController.clear(); setState(() {}); },
+                onPressed: () { searchController.clear(); loadMovies(); },
                 icon: const Icon(Icons.close, color: Colors.white60)),
             ),
           ),
@@ -2634,6 +2676,25 @@ class _MoviesPageState extends State<MoviesPage> {
                 crossAxisCount: 2, crossAxisSpacing: 13, mainAxisSpacing: 18, childAspectRatio: .61),
               itemBuilder: (context, index) => MoviePoster(movie: results[index]),
             ),
+            if (hasMore) ...[
+              const SizedBox(height: 20),
+              Center(
+                child: OutlinedButton.icon(
+                  onPressed: loadingMore ? null : loadMoreMovies,
+                  icon: loadingMore
+                      ? const SizedBox(width: 16, height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: azul))
+                      : const Icon(Icons.expand_more_rounded),
+                  label: Text(loadingMore ? 'CARGANDO...' : 'VER MÁS PELÍCULAS'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: azul,
+                    side: BorderSide(color: azul.withOpacity(.65)),
+                    padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+              ),
+            ],
           ],
           if (!loading && loadError == null && results.isEmpty)
             const Padding(padding: EdgeInsets.symmetric(vertical: 45), child: Text(
