@@ -2870,15 +2870,21 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   void reproducirVideo() {
-    // Abre Cuevana dentro de NEXORA. El usuario busca allí el título;
-    // no se extraen enlaces ni se simula una fuente directa de video.
-    final cuevanaHome = Uri.parse(NexoraWebViewPlayer.cuevanaTestUrl).origin;
+    // Abre la búsqueda del título seleccionado dentro del reproductor web.
+    // La página de Cuevana decide qué resultados y opciones ofrece.
+    final cuevanaHost = Uri.parse(NexoraWebViewPlayer.cuevanaTestUrl).host;
+    final searchUrl = Uri.https(
+      cuevanaHost,
+      '/',
+      {'s': widget.movie.title},
+    );
+
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => NexoraWebViewPlayer(
-          title: 'Cuevana · ${widget.movie.title}',
-          pageUrl: cuevanaHome,
+          title: 'Buscar: ${widget.movie.title}',
+          pageUrl: searchUrl.toString(),
         ),
       ),
     );
@@ -2935,7 +2941,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
               const SizedBox(width: 6),
               const Expanded(
                 child: Text(
-                  'Cuevana se abre dentro de NEXORA. Busca allí el título; los otros servidores aún no están conectados.',
+                  'Al pulsar reproducir, NEXORA abre la búsqueda de esta película en Cuevana. Los otros servidores aún no están conectados.',
                   style: TextStyle(color: Colors.white60, fontSize: 10, height: 1.35),
                 ),
               ),
@@ -3083,7 +3089,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                       onPressed: reproducirVideo,
                       icon: const Icon(Icons.play_arrow_rounded),
                       label: const Text(
-                        'ABRIR CUEVANA',
+                        'BUSCAR Y REPRODUCIR',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           letterSpacing: 1.3,
