@@ -2541,12 +2541,6 @@ class _MoviesPageState extends State<MoviesPage> {
         ]),
         iconTheme: const IconThemeData(color: azul),
         actions: [
-          IconButton(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(
-              builder: (_) => const NexoraWebViewPlayer.cuevanaTest())),
-            icon: const Icon(Icons.play_circle_outline_rounded, color: morado),
-            tooltip: 'Probar Cuevana en WebView',
-          ),
           IconButton(onPressed: loading ? null : () => loadMovies(query: currentQuery),
             icon: const Icon(Icons.refresh_rounded, color: azul), tooltip: 'Actualizar catálogo'),
         ],
@@ -2817,6 +2811,7 @@ class MovieDetailPage extends StatefulWidget {
 
 class _MovieDetailPageState extends State<MovieDetailPage> {
   bool saving = false;
+  int selectedServer = 1;
 
   Future<void> toggleFavorite(bool currentlySaved) async {
     final user = FirebaseAuth.instance.currentUser;
@@ -2884,6 +2879,69 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           image: widget.movie.image,
           videoUrl: widget.movie.videoUrl,
         ),
+      ),
+    );
+  }
+
+  Widget _buildServerOptions(MovieData movie) {
+    final hasSource = movie.videoUrl != null && movie.videoUrl!.trim().isNotEmpty;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: panel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: azul.withOpacity(0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'OPCIONES DE REPRODUCCIÓN',
+            style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 5),
+          const Text('Elige un servidor', style: TextStyle(color: Colors.white60, fontSize: 12)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: List.generate(6, (index) {
+              final number = index + 1;
+              final selected = selectedServer == number;
+              return OutlinedButton(
+                onPressed: () => setState(() => selectedServer = number),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: selected ? fondo : azul,
+                  backgroundColor: selected ? azul : Colors.transparent,
+                  side: BorderSide(color: azul.withOpacity(selected ? 1 : 0.75)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  minimumSize: const Size(0, 39),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                ),
+                child: Text('Servidor $number', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              );
+            }),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(hasSource ? Icons.check_circle_rounded : Icons.info_outline_rounded,
+                  color: hasSource ? Colors.greenAccent : Colors.amberAccent, size: 15),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  hasSource
+                      ? 'Fuente directa disponible · Servidor $selectedServer seleccionado'
+                      : 'Servidor $selectedServer seleccionado · Fuente de reproducción pendiente de conectar',
+                  style: const TextStyle(color: Colors.white60, fontSize: 10, height: 1.35),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -3015,12 +3073,16 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                       fontSize: 14,
                     ),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 22),
+                  _buildServerOptions(movie),
+                  const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
                     height: 54,
                     child: ElevatedButton.icon(
-                      onPressed: reproducirVideo,
+                      onPressed: (movie.videoUrl != null && movie.videoUrl!.trim().isNotEmpty)
+                          ? reproducirVideo
+                          : null,
                       icon: const Icon(Icons.play_arrow_rounded),
                       label: const Text(
                         'REPRODUCIR',
