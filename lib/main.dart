@@ -2870,21 +2870,21 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   void reproducirVideo() {
+    // Abre Cuevana dentro de NEXORA. El usuario busca allí el título;
+    // no se extraen enlaces ni se simula una fuente directa de video.
+    final cuevanaHome = Uri.parse(NexoraWebViewPlayer.cuevanaTestUrl).origin;
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PlayerScreen(
-          title: widget.movie.title,
-          type: 'movie',
-          image: widget.movie.image,
-          videoUrl: widget.movie.videoUrl,
+        builder: (_) => NexoraWebViewPlayer(
+          title: 'Cuevana · ${widget.movie.title}',
+          pageUrl: cuevanaHome,
         ),
       ),
     );
   }
 
   Widget _buildServerOptions(MovieData movie) {
-    final hasSource = movie.videoUrl != null && movie.videoUrl!.trim().isNotEmpty;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(13),
@@ -2908,35 +2908,35 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             runSpacing: 7,
             children: List.generate(6, (index) {
               final number = index + 1;
-              final selected = selectedServer == number;
+              final active = number == 1;
               return OutlinedButton(
-                onPressed: () => setState(() => selectedServer = number),
+                onPressed: active ? reproducirVideo : null,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: selected ? fondo : azul,
-                  backgroundColor: selected ? azul : Colors.transparent,
-                  side: BorderSide(color: azul.withOpacity(selected ? 1 : 0.75)),
+                  foregroundColor: active ? fondo : Colors.white38,
+                  backgroundColor: active ? azul : Colors.transparent,
+                  side: BorderSide(color: active ? azul : Colors.white24),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   minimumSize: const Size(0, 39),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   visualDensity: VisualDensity.compact,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
                 ),
-                child: Text('Servidor $number', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                child: Text(
+                  active ? 'Cuevana' : 'Servidor $number',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                ),
               );
             }),
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              Icon(hasSource ? Icons.check_circle_rounded : Icons.info_outline_rounded,
-                  color: hasSource ? Colors.greenAccent : Colors.amberAccent, size: 15),
+              const Icon(Icons.language_rounded, color: azul, size: 15),
               const SizedBox(width: 6),
-              Expanded(
+              const Expanded(
                 child: Text(
-                  hasSource
-                      ? 'Fuente directa disponible · Servidor $selectedServer seleccionado'
-                      : 'Servidor $selectedServer seleccionado · Fuente de reproducción pendiente de conectar',
-                  style: const TextStyle(color: Colors.white60, fontSize: 10, height: 1.35),
+                  'Cuevana se abre dentro de NEXORA. Busca allí el título; los otros servidores aún no están conectados.',
+                  style: TextStyle(color: Colors.white60, fontSize: 10, height: 1.35),
                 ),
               ),
             ],
@@ -3080,12 +3080,10 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     width: double.infinity,
                     height: 54,
                     child: ElevatedButton.icon(
-                      onPressed: (movie.videoUrl != null && movie.videoUrl!.trim().isNotEmpty)
-                          ? reproducirVideo
-                          : null,
+                      onPressed: reproducirVideo,
                       icon: const Icon(Icons.play_arrow_rounded),
                       label: const Text(
-                        'REPRODUCIR',
+                        'ABRIR CUEVANA',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           letterSpacing: 1.3,
