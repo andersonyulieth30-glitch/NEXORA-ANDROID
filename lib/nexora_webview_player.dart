@@ -1,50 +1,52 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-/// Reproductor web integrado de NEXORA.
-/// La prueba abre la página que el usuario indicó; no extrae ni transforma
-/// enlaces de vídeo. La reproducción depende de lo que permita la propia página.
+/// Reproductor integrado de YouTube para fuentes oficiales verificadas.
 class NexoraWebViewPlayer extends StatefulWidget {
-  static const String cuevanaTestUrl =
-      'https://cuevana3z.one/ver/pelicula/el-corazon-de-la-bestia-sv1kkka';
-
   final String title;
-  final String pageUrl;
+  final String? youtubeVideoId;
+  final String? pageUrl;
 
   const NexoraWebViewPlayer({
     super.key,
     required this.title,
-    required this.pageUrl,
+    this.youtubeVideoId,
+    this.pageUrl,
   });
-
-  /// Pantalla de prueba con la página que el usuario compartió.
-  const NexoraWebViewPlayer.cuevanaTest({super.key})
-      : title = 'Prueba de película',
-        pageUrl = cuevanaTestUrl;
 
   @override
   State<NexoraWebViewPlayer> createState() => _NexoraWebViewPlayerState();
 }
 
 class _NexoraWebViewPlayerState extends State<NexoraWebViewPlayer> {
-  late final WebViewController _controller;
+  WebViewController? _controller;
   int _progress = 0;
   bool _pageError = false;
-  bool _canGoBack = false;
-  bool _canGoForward = false;
-  bool _validUrl = true;
+  bool _validSource = false;
+
+  String _escapeHtml(String value) => value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
 
   @override
   void initState() {
     super.initState();
+    final id = (widget.youtubeVideoId ?? '').trim();
+    final validId = RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(id);
+    final pageUri = Uri.tryParse(widget.pageUrl ?? '');
+    final validPage = pageUri != null &&
+        pageUri.scheme == 'https' &&
+        pageUri.host.isNotEmpty;
 
-    final uri = Uri.tryParse(widget.pageUrl);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+    if (!validId && !validPage) {
       _pageError = true;
-      _validUrl = false;
       return;
     }
 
+    _validSource = true;
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFF050817))
@@ -61,48 +63,80 @@ class _NexoraWebViewPlayerState extends State<NexoraWebViewPlayer> {
               });
             }
           },
-          onPageFinished: (_) => _refreshNavigation(),
+          onPageFinished: (_) {
+            if (mounted) setState(() => _progress = 100);
+          },
           onWebResourceError: (error) {
             if (error.isForMainFrame == true && mounted) {
               setState(() => _pageError = true);
             }
           },
         ),
-      )
-      ..loadRequest(uri);
+      );
+
+    if (validId) {
+      final safeTitle = _escapeHtml(widget.title);
+      final html = '''
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;background:#050817;overflow:hidden}
+.player{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+iframe{width:100%;height:100%;border:0}
+</style>
+<title>$safeTitle - NEXORA</title>
+</head>
+<body>
+<div class="player">
+<iframe
+ src="https://www.youtube-nocookie.com/embed/$id?autoplay=1&playsinline=1&rel=0&modestbranding=1"
+ title="$safeTitle"
+ allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+ referrerpolicy="strict-origin-when-cross-origin"
+ allowfullscreen>
+</iframe>
+</div>
+</body>
+</html>
+''';
+      _controller!.loadHtmlString(
+        html,
+        baseUrl: 'https://www.youtube-nocookie.com',
+      );
+    } else {
+      _controller!.loadRequest(pageUri!);
+    }
   }
 
-  Future<void> _refreshNavigation() async {
-    final back = await _controller.canGoBack();
-    final forward = await _controller.canGoForward();
-    if (!mounted) return;
+  Future<void> _retry() async {
+    if (!_validSource || _controller == null) return;
     setState(() {
-      _canGoBack = back;
-      _canGoForward = forward;
-      _progress = 100;
+      _pageError = false;
+      _progress = 0;
     });
+    final id = (widget.youtubeVideoId ?? '').trim();
+    if (RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(id)) {
+      await _controller!.reload();
+    } else {
+      final uri = Uri.tryParse(widget.pageUrl ?? '');
+      if (uri != null) await _controller!.loadRequest(uri);
+    }
   }
 
   Future<void> _goBack() async {
-    if (await _controller.canGoBack()) {
-      await _controller.goBack();
-      await _refreshNavigation();
+    final controller = _controller;
+    if (controller != null && await controller.canGoBack()) {
+      await controller.goBack();
     } else if (mounted) {
       Navigator.of(context).pop();
     }
   }
 
-  void _retry() {
-    if (!_validUrl) return;
-    setState(() {
-      _pageError = false;
-      _progress = 0;
-    });
-    _controller.loadRequest(Uri.parse(widget.pageUrl));
-  }
-
   @override
   Widget build(BuildContext context) {
+    final controller = _controller;
     return Scaffold(
       backgroundColor: const Color(0xFF050817),
       appBar: AppBar(
@@ -137,18 +171,21 @@ class _NexoraWebViewPlayerState extends State<NexoraWebViewPlayer> {
               )
             : null,
       ),
-      body: _pageError
+      body: _pageError || controller == null
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.wifi_off_rounded,
-                        color: Color(0xFF20C8FF), size: 48),
+                    const Icon(
+                      Icons.play_circle_outline_rounded,
+                      color: Color(0xFF20C8FF),
+                      size: 52,
+                    ),
                     const SizedBox(height: 14),
                     const Text(
-                      'No se pudo cargar la página.',
+                      'No se pudo cargar la reproducción.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Colors.white,
@@ -157,10 +194,10 @@ class _NexoraWebViewPlayerState extends State<NexoraWebViewPlayer> {
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Pulsa reintentar. Si la página abre pero el vídeo no, '
-                      'revisaremos el reproductor y la compatibilidad.',
+                      'La fuente puede no permitir reproducción integrada o '
+                      'no estar disponible en tu región.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white60),
+                      style: TextStyle(color: Colors.white60, height: 1.45),
                     ),
                     const SizedBox(height: 18),
                     ElevatedButton.icon(
@@ -172,46 +209,25 @@ class _NexoraWebViewPlayerState extends State<NexoraWebViewPlayer> {
                 ),
               ),
             )
-          : WebViewWidget(controller: _controller),
-      bottomNavigationBar: !_pageError
-          ? SafeArea(
-              top: false,
-              child: Container(
-                color: const Color(0xFF111A30),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    IconButton(
-                      tooltip: 'Página anterior',
-                      onPressed: _canGoBack ? _goBack : null,
-                      icon: const Icon(Icons.chevron_left_rounded),
-                    ),
-                    const Text(
-                      'NEXORA PLAYER',
-                      style: TextStyle(
-                        color: Color(0xFF20C8FF),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.4,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Página siguiente',
-                      onPressed: _canGoForward
-                          ? () async {
-                              await _controller.goForward();
-                              await _refreshNavigation();
-                            }
-                          : null,
-                      icon: const Icon(Icons.chevron_right_rounded),
-                    ),
-                  ],
-                ),
+          : WebViewWidget(controller: controller),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          color: const Color(0xFF111A30),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          child: const Center(
+            child: Text(
+              'NEXORA PLAYER - YOUTUBE OFICIAL',
+              style: TextStyle(
+                color: Color(0xFF20C8FF),
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1.2,
               ),
-            )
-          : null,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
