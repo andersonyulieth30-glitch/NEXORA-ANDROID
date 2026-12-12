@@ -2800,6 +2800,25 @@ class MoviePoster extends StatelessWidget {
 
 // DETALLE DE PELÍCULA
 
+String? nexoraYouTubeVideoId(String? raw) {
+  final value = (raw ?? '').trim();
+  if (value.isEmpty) return null;
+  final uri = Uri.tryParse(value);
+  if (uri == null) return null;
+  final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+  if (host == 'youtu.be') {
+    return uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null;
+  }
+  if (host == 'youtube.com' || host == 'm.youtube.com' || host == 'youtube-nocookie.com') {
+    if (uri.path == '/watch') return uri.queryParameters['v'];
+    if (uri.pathSegments.length >= 2 &&
+        (uri.pathSegments.first == 'embed' || uri.pathSegments.first == 'shorts')) {
+      return uri.pathSegments[1];
+    }
+  }
+  return null;
+}
+
 class MovieDetailPage extends StatefulWidget {
   final MovieData movie;
 
@@ -2870,17 +2889,41 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   void reproducirVideo() {
-    // Primero mostramos el reproductor con identidad visual de NEXORA.
-    // Cuevana queda como fuente opcional, no como pantalla principal.
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PlayerScreen(
-          title: widget.movie.title,
-          type: 'movie',
-          image: widget.movie.image,
-          videoUrl: widget.movie.videoUrl,
+    final videoId = nexoraYouTubeVideoId(widget.movie.videoUrl);
+    if (videoId != null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NexoraWebViewPlayer(
+            title: widget.movie.title,
+            youtubeVideoId: videoId,
+          ),
         ),
+      );
+      return;
+    }
+
+    final raw = (widget.movie.videoUrl ?? '').trim();
+    final uri = Uri.tryParse(raw);
+    if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PlayerScreen(
+            title: widget.movie.title,
+            type: 'movie',
+            image: widget.movie.image,
+            videoUrl: raw,
+          ),
+        ),
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Esta película todavía no tiene una fuente oficial verificada.'),
       ),
     );
   }
@@ -2912,7 +2955,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
               children: [
                 Text('FUENTE DE CONTENIDO', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
                 SizedBox(height: 4),
-                Text('Cuevana · búsqueda por título', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                Text('YouTube oficial · reproducción integrada', style: TextStyle(color: Colors.white60, fontSize: 11)),
               ],
             ),
           ),
@@ -3213,17 +3256,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await c.seekTo(bounded);
   }
 
-  void _openCuevanaSearch() {
-    final host = Uri.parse(NexoraWebViewPlayer.cuevanaTestUrl).host;
-    final searchUrl = Uri.https(host, '/', {'s': widget.title});
-    Navigator.push(context, MaterialPageRoute(
-      builder: (_) => NexoraWebViewPlayer(
-        title: 'Fuente Cuevana · ${widget.title}',
-        pageUrl: searchUrl.toString(),
-      ),
-    ));
-  }
-
   @override
   void dispose() {
     controller?.dispose();
@@ -3319,24 +3351,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ] else ...[
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: morado.withOpacity(.28))),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: const [Icon(Icons.info_outline_rounded, color: azul, size: 19), SizedBox(width: 8),
-                    Expanded(child: Text('Fuente pendiente de reproducción', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800))) ]),
-                  const SizedBox(height: 8),
-                  const Text('Cuevana se mantiene como fuente seleccionada. Esta versión no extrae ni convierte la página en un enlace de video; por eso todavía no hay una señal que los controles puedan reproducir.',
-                    style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5)),
-                ]),
+                decoration: BoxDecoration(
+                  color: panel,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: azul.withOpacity(.22)),
+                ),
+                child: const Text(
+                  'No hay una señal de video compatible para esta película. '
+                  'NEXORA solo reproducirá fuentes verificadas.',
+                  style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+                ),
               ),
-              const SizedBox(height: 15),
-              SizedBox(height: 52, child: ElevatedButton.icon(
-                onPressed: _openCuevanaSearch,
-                icon: const Icon(Icons.travel_explore_rounded),
-                label: const Text('CONSULTAR FUENTE CUEVANA', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .7)),
-                style: ElevatedButton.styleFrom(backgroundColor: azul, foregroundColor: fondo,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-              )),
             ],
             const SizedBox(height: 18),
             Container(height: 3, decoration: BoxDecoration(
