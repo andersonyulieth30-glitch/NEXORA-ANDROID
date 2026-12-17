@@ -1302,6 +1302,7 @@ class MovieData {
   final String duration;
   final String image;
   final String? videoUrl;
+  final String id;
 
   const MovieData({
     required this.title,
@@ -1311,6 +1312,7 @@ class MovieData {
     required this.duration,
     required this.image,
     this.videoUrl,
+    this.id = '',
   });
 }
 
@@ -2423,6 +2425,7 @@ Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'tr
       description: synopsis,
       duration: runtimeText,
       image: imageUrl,
+      id: (ids['slug'] ?? ids['trakt'] ?? '').toString(),
     );
   }));
   return results;
@@ -2557,6 +2560,7 @@ class _MoviesPageState extends State<MoviesPage> {
           TextField(
             controller: searchController,
             onSubmitted: (value) => loadMovies(query: value),
+            onChanged: (_) => setState(() {}),
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(
               hintText: 'Buscar película...', prefixIcon: const Icon(Icons.search, color: azul),
@@ -2847,7 +2851,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         .collection('users')
         .doc(user.uid)
         .collection('favorites')
-        .doc(widget.movie.title);
+        .doc('movie_${Uri.encodeComponent((widget.movie.id.isNotEmpty ? widget.movie.id : widget.movie.title).trim().toLowerCase())}');
 
     try {
       if (currentlySaved) {
@@ -2891,6 +2895,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   void reproducirVideo() {
     final videoId = nexoraYouTubeVideoId(widget.movie.videoUrl);
     if (videoId != null) {
+      saveNexoraHistory(title: widget.movie.title, type: 'movie', image: widget.movie.image);
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -2907,6 +2912,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     final uri = Uri.tryParse(raw);
     if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http') &&
         uri.host.isNotEmpty) {
+      saveNexoraHistory(title: widget.movie.title, type: 'movie', image: widget.movie.image);
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -2923,7 +2929,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Esta película todavía no tiene una fuente oficial verificada.'),
+        content: Text('Esta película está en el catálogo, pero todavía no tenemos una fuente oficial de reproducción verificada.'),
       ),
     );
   }
@@ -2955,7 +2961,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
               children: [
                 Text('FUENTE DE CONTENIDO', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
                 SizedBox(height: 4),
-                Text('YouTube oficial · reproducción integrada', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                Text('Fuentes oficiales verificadas · sin enlaces no autorizados', style: TextStyle(color: Colors.white60, fontSize: 11)),
               ],
             ),
           ),
@@ -3102,7 +3108,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                       onPressed: reproducirVideo,
                       icon: const Icon(Icons.play_arrow_rounded),
                       label: const Text(
-                        'BUSCAR Y REPRODUCIR',
+                        'REPRODUCIR PELÍCULA',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           letterSpacing: 1.3,
