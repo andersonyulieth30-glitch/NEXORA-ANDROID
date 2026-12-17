@@ -9,7 +9,6 @@ import 'package:video_player/video_player.dart';
 import 'package:http/http.dart' as http;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'nexora_webview_player.dart';
 import 'dart:convert';
 
 Future<void> main() async {
@@ -1301,8 +1300,6 @@ class MovieData {
   final String description;
   final String duration;
   final String image;
-  final String? videoUrl;
-  final String id;
 
   const MovieData({
     required this.title,
@@ -1311,8 +1308,6 @@ class MovieData {
     required this.description,
     required this.duration,
     required this.image,
-    this.videoUrl,
-    this.id = '',
   });
 }
 
@@ -1839,17 +1834,23 @@ class _SeriesPageState extends State<SeriesPage> {
                   },
                 ),
                 const SizedBox(height: 12),
-                SizedBox(width: double.infinity, height: 48, child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.of(sheetContext).pop();
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen(title: '${series.title} · Video de prueba', type: 'series')));
-                  },
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: const Text('PROBAR REPRODUCTOR', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
-                  style: ElevatedButton.styleFrom(backgroundColor: azul, foregroundColor: fondo, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
-                )),
-                const SizedBox(height: 8),
-                const Text('Los datos de series y episodios provienen de TVmaze. El botón reproduce un video de demostración; TVmaze no proporciona videos ni derechos de reproducción.', style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.4)),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.orange.withOpacity(0.35)),
+                  ),
+                  child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.info_outline_rounded, color: Colors.orange, size: 18),
+                    SizedBox(width: 9),
+                    Expanded(child: Text(
+                      'Episodios y sinopsis disponibles. La reproducción se activará cuando NEXORA tenga una fuente autorizada para esta serie.',
+                      style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.4),
+                    )),
+                  ]),
+                ),
               ],
             ),
           ),
@@ -2356,7 +2357,7 @@ class _AnimePageState extends State<AnimePage> {
 // Client ID público de la aplicación NEXORA (autenticación PKCE; no hay Client Secret).
 const String traktClientId = 'ZADeKGYMPI9YP1IKaFnN1cJB236p3r6ESLOBD4YNvuc';
 
-Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'trending', int page = 1}) async {
+Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'trending'}) async {
   final headers = {
     'Content-Type': 'application/json',
     'trakt-api-version': '2',
@@ -2364,8 +2365,8 @@ Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'tr
   };
   final safeCatalog = const {'trending', 'popular', 'anticipated', 'boxoffice'}.contains(catalog) ? catalog : 'trending';
   final endpoint = query.trim().isEmpty
-      ? Uri.https('api.trakt.tv', '/movies/$safeCatalog', {'page': page.toString(), 'limit': '40', 'extended': 'full'})
-      : Uri.https('api.trakt.tv', '/search/movie', {'query': query.trim(), 'page': page.toString(), 'limit': '40', 'extended': 'full'});
+      ? Uri.https('api.trakt.tv', '/movies/$safeCatalog', {'page': '1', 'limit': '40', 'extended': 'full'})
+      : Uri.https('api.trakt.tv', '/search/movie', {'query': query.trim(), 'page': '1', 'limit': '40', 'extended': 'full'});
   final response = await http.get(endpoint, headers: headers).timeout(const Duration(seconds: 25));
   if (response.statusCode != 200) {
     throw Exception('Trakt respondió ${response.statusCode}.');
@@ -2425,7 +2426,6 @@ Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'tr
       description: synopsis,
       duration: runtimeText,
       image: imageUrl,
-      id: (ids['slug'] ?? ids['trakt'] ?? '').toString(),
     );
   }));
   return results;
@@ -2444,10 +2444,6 @@ class _MoviesPageState extends State<MoviesPage> {
   final searchController = TextEditingController();
   List<MovieData> archiveMovies = [];
   bool loading = true;
-  bool loadingMore = false;
-  bool hasMore = true;
-  int currentPage = 1;
-  String currentQuery = '';
   String selectedGenre = 'Todas';
   String selectedCatalog = 'trending';
   String? loadError;
@@ -2459,25 +2455,18 @@ class _MoviesPageState extends State<MoviesPage> {
   }
 
   Future<void> loadMovies({String query = ''}) async {
-    currentQuery = query.trim();
     if (mounted) {
       setState(() {
         loading = true;
-        loadingMore = false;
-        hasMore = true;
-        currentPage = 1;
-        archiveMovies = [];
         loadError = null;
       });
     }
     try {
-      final found = await loadTraktMovies(
-        query: currentQuery, catalog: selectedCatalog, page: 1);
+      final found = await loadTraktMovies(query: query, catalog: selectedCatalog);
       if (!mounted) return;
       setState(() {
         archiveMovies = found;
         loading = false;
-        hasMore = found.length >= 40;
         if (found.isEmpty) loadError = 'No encontramos películas. Prueba con otro título.';
       });
     } catch (_) {
@@ -2486,28 +2475,6 @@ class _MoviesPageState extends State<MoviesPage> {
         loading = false;
         loadError = 'No fue posible cargar el catálogo de Trakt. Revisa tu conexión e inténtalo de nuevo.';
       });
-    }
-  }
-
-  Future<void> loadMoreMovies() async {
-    if (loading || loadingMore || !hasMore) return;
-    setState(() => loadingMore = true);
-    final nextPage = currentPage + 1;
-    try {
-      final found = await loadTraktMovies(
-        query: currentQuery, catalog: selectedCatalog, page: nextPage);
-      if (!mounted) return;
-      setState(() {
-        archiveMovies.addAll(found);
-        currentPage = nextPage;
-        hasMore = found.length >= 40;
-        loadingMore = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => loadingMore = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No pudimos cargar más películas. Inténtalo de nuevo.')));
     }
   }
 
@@ -2543,10 +2510,8 @@ class _MoviesPageState extends State<MoviesPage> {
           Text('CINE NEXORA', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.6)),
         ]),
         iconTheme: const IconThemeData(color: azul),
-        actions: [
-          IconButton(onPressed: loading ? null : () => loadMovies(query: currentQuery),
-            icon: const Icon(Icons.refresh_rounded, color: azul), tooltip: 'Actualizar catálogo'),
-        ],
+        actions: [IconButton(onPressed: loading ? null : loadMovies,
+          icon: const Icon(Icons.refresh_rounded, color: azul), tooltip: 'Actualizar catálogo')],
       ),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 30),
@@ -2560,12 +2525,11 @@ class _MoviesPageState extends State<MoviesPage> {
           TextField(
             controller: searchController,
             onSubmitted: (value) => loadMovies(query: value),
-            onChanged: (_) => setState(() {}),
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(
               hintText: 'Buscar película...', prefixIcon: const Icon(Icons.search, color: azul),
               suffixIcon: searchController.text.isEmpty ? null : IconButton(
-                onPressed: () { searchController.clear(); loadMovies(); },
+                onPressed: () { searchController.clear(); setState(() {}); },
                 icon: const Icon(Icons.close, color: Colors.white60)),
             ),
           ),
@@ -2674,25 +2638,6 @@ class _MoviesPageState extends State<MoviesPage> {
                 crossAxisCount: 2, crossAxisSpacing: 13, mainAxisSpacing: 18, childAspectRatio: .61),
               itemBuilder: (context, index) => MoviePoster(movie: results[index]),
             ),
-            if (hasMore) ...[
-              const SizedBox(height: 20),
-              Center(
-                child: OutlinedButton.icon(
-                  onPressed: loadingMore ? null : loadMoreMovies,
-                  icon: loadingMore
-                      ? const SizedBox(width: 16, height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: azul))
-                      : const Icon(Icons.expand_more_rounded),
-                  label: Text(loadingMore ? 'CARGANDO...' : 'VER MÁS PELÍCULAS'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: azul,
-                    side: BorderSide(color: azul.withOpacity(.65)),
-                    padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                ),
-              ),
-            ],
           ],
           if (!loading && loadError == null && results.isEmpty)
             const Padding(padding: EdgeInsets.symmetric(vertical: 45), child: Text(
@@ -2804,25 +2749,6 @@ class MoviePoster extends StatelessWidget {
 
 // DETALLE DE PELÍCULA
 
-String? nexoraYouTubeVideoId(String? raw) {
-  final value = (raw ?? '').trim();
-  if (value.isEmpty) return null;
-  final uri = Uri.tryParse(value);
-  if (uri == null) return null;
-  final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
-  if (host == 'youtu.be') {
-    return uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null;
-  }
-  if (host == 'youtube.com' || host == 'm.youtube.com' || host == 'youtube-nocookie.com') {
-    if (uri.path == '/watch') return uri.queryParameters['v'];
-    if (uri.pathSegments.length >= 2 &&
-        (uri.pathSegments.first == 'embed' || uri.pathSegments.first == 'shorts')) {
-      return uri.pathSegments[1];
-    }
-  }
-  return null;
-}
-
 class MovieDetailPage extends StatefulWidget {
   final MovieData movie;
 
@@ -2834,7 +2760,6 @@ class MovieDetailPage extends StatefulWidget {
 
 class _MovieDetailPageState extends State<MovieDetailPage> {
   bool saving = false;
-  int selectedServer = 1;
 
   Future<void> toggleFavorite(bool currentlySaved) async {
     final user = FirebaseAuth.instance.currentUser;
@@ -2851,7 +2776,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         .collection('users')
         .doc(user.uid)
         .collection('favorites')
-        .doc('movie_${Uri.encodeComponent((widget.movie.id.isNotEmpty ? widget.movie.id : widget.movie.title).trim().toLowerCase())}');
+        .doc(widget.movie.title);
 
     try {
       if (currentlySaved) {
@@ -2864,7 +2789,6 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           'description': widget.movie.description,
           'duration': widget.movie.duration,
           'image': widget.movie.image,
-          'videoUrl': widget.movie.videoUrl,
           'savedAt': FieldValue.serverTimestamp(),
         });
       }
@@ -2890,85 +2814,6 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     } finally {
       if (mounted) setState(() => saving = false);
     }
-  }
-
-  void reproducirVideo() {
-    final videoId = nexoraYouTubeVideoId(widget.movie.videoUrl);
-    if (videoId != null) {
-      saveNexoraHistory(title: widget.movie.title, type: 'movie', image: widget.movie.image);
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => NexoraWebViewPlayer(
-            title: widget.movie.title,
-            youtubeVideoId: videoId,
-          ),
-        ),
-      );
-      return;
-    }
-
-    final raw = (widget.movie.videoUrl ?? '').trim();
-    final uri = Uri.tryParse(raw);
-    if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http') &&
-        uri.host.isNotEmpty) {
-      saveNexoraHistory(title: widget.movie.title, type: 'movie', image: widget.movie.image);
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PlayerScreen(
-            title: widget.movie.title,
-            type: 'movie',
-            image: widget.movie.image,
-            videoUrl: raw,
-          ),
-        ),
-      );
-      return;
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Esta película está en el catálogo, pero todavía no tenemos una fuente oficial de reproducción verificada.'),
-      ),
-    );
-  }
-
-  Widget _buildServerOptions(MovieData movie) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: azul.withOpacity(0.22)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [azul, morado]),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(Icons.play_arrow_rounded, color: fondo, size: 27),
-          ),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('FUENTE DE CONTENIDO', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
-                SizedBox(height: 4),
-                Text('Fuentes oficiales verificadas · sin enlaces no autorizados', style: TextStyle(color: Colors.white60, fontSize: 11)),
-              ],
-            ),
-          ),
-          const Icon(Icons.check_circle_rounded, color: azul, size: 20),
-        ],
-      ),
-    );
   }
 
   @override
@@ -3098,30 +2943,23 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                       fontSize: 14,
                     ),
                   ),
-                  const SizedBox(height: 22),
-                  _buildServerOptions(movie),
-                  const SizedBox(height: 20),
-                  SizedBox(
+                  const SizedBox(height: 28),
+                  Container(
                     width: double.infinity,
-                    height: 54,
-                    child: ElevatedButton.icon(
-                      onPressed: reproducirVideo,
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text(
-                        'REPRODUCIR PELÍCULA',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.3,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: azul,
-                        foregroundColor: fondo,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.orange.withOpacity(0.35)),
                     ),
+                    child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(Icons.info_outline_rounded, color: Colors.orange, size: 20),
+                      SizedBox(width: 10),
+                      Expanded(child: Text(
+                        'Esta ficha contiene información de la película. Aún no hay una fuente de reproducción autorizada conectada.',
+                        style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.45),
+                      )),
+                    ]),
                   ),
                   const SizedBox(height: 13),
                   Builder(
@@ -3192,188 +3030,225 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 }
 
-// REPRODUCTOR PROPIO DE NEXORA
+// REPRODUCTOR
 
 class PlayerScreen extends StatefulWidget {
   final String title;
   final String type;
   final String image;
-  final String? videoUrl;
 
-  const PlayerScreen({
-    super.key,
-    required this.title,
-    this.type = 'movie',
-    this.image = '',
-    this.videoUrl,
-  });
+  const PlayerScreen({super.key, required this.title, this.type = 'movie', this.image = ''});
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  VideoPlayerController? controller;
-  bool initialized = false;
+  late final VideoPlayerController controller;
   bool hasError = false;
+  bool initialized = false;
 
   @override
   void initState() {
     super.initState();
     saveNexoraHistory(title: widget.title, type: widget.type, image: widget.image);
-    final source = widget.videoUrl?.trim() ?? '';
-    final uri = Uri.tryParse(source);
-    if (source.isEmpty || uri == null ||
-        (uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) {
-      hasError = true;
-      return;
-    }
-    controller = VideoPlayerController.networkUrl(uri);
-    _initializePlayer();
+    // No se asigna un video de demostración: solo se reproducirán
+    // fuentes directas autorizadas cuando estén configuradas.
+    hasError = true;
   }
 
   Future<void> _initializePlayer() async {
     try {
-      await controller!.initialize();
+      await controller.initialize();
       if (!mounted) return;
-      setState(() { initialized = true; hasError = false; });
-      await controller!.play();
+      setState(() => initialized = true);
+      await controller.play();
     } catch (_) {
       if (mounted) setState(() => hasError = true);
     }
   }
 
   String formatTime(Duration duration) {
-    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return duration.inHours > 0
-        ? '${duration.inHours}:$minutes:$seconds'
-        : '$minutes:$seconds';
-  }
-
-  Future<void> _seekBy(int seconds) async {
-    final c = controller;
-    if (c == null || !initialized) return;
-    final value = c.value;
-    final target = value.position + Duration(seconds: seconds);
-    final bounded = target < Duration.zero
-        ? Duration.zero
-        : (target > value.duration ? value.duration : target);
-    await c.seekTo(bounded);
+    final minutes =
+        duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds =
+        duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    final hours = duration.inHours;
+    if (hours > 0) return '$hours:$minutes:$seconds';
+    return '$minutes:$seconds';
   }
 
   @override
   void dispose() {
-    controller?.dispose();
+    controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = controller;
     return Scaffold(
-      backgroundColor: fondo,
+      backgroundColor: Colors.black,
       appBar: AppBar(
-        backgroundColor: fondo,
-        title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+        backgroundColor: Colors.black,
+        title: Text(
+          widget.title,
+          style: const TextStyle(fontSize: 16),
+        ),
         actions: [
-          if (initialized && c != null)
+          if (initialized && !hasError)
             IconButton(
               tooltip: 'Pantalla completa',
               icon: const Icon(Icons.fullscreen_rounded, color: azul),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(
-                builder: (_) => FullscreenPlayerView(
-                  controller: c, title: widget.title, formatTime: formatTime,
-                ),
-              )),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => FullscreenPlayerView(
+                      controller: controller,
+                      title: widget.title,
+                      formatTime: formatTime,
+                    ),
+                  ),
+                );
+              },
             ),
         ],
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
-          children: [
-            Container(
-              height: 225,
-              decoration: BoxDecoration(
-                color: panel,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: azul.withOpacity(.25)),
-                boxShadow: [BoxShadow(color: morado.withOpacity(.10), blurRadius: 24)],
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: initialized && c != null
-                  ? Center(child: AspectRatio(
-                      aspectRatio: c.value.aspectRatio,
-                      child: VideoPlayer(c),
-                    ))
-                  : Stack(fit: StackFit.expand, children: [
-                      if (widget.image.isNotEmpty)
-                        CachedNetworkImage(imageUrl: widget.image, fit: BoxFit.cover,
-                          errorWidget: (_, __, ___) => const SizedBox.shrink()),
-                      DecoratedBox(decoration: BoxDecoration(
-                        gradient: LinearGradient(begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [fondo.withOpacity(.12), fondo.withOpacity(.92)]),
-                      )),
-                      const Center(child: Icon(Icons.play_circle_outline_rounded,
-                        color: azul, size: 76)),
-                      const Positioned(left: 15, bottom: 14,
-                        child: Text('NEXORA PLAYER', style: TextStyle(
-                          color: azul, fontWeight: FontWeight.w900,
-                          letterSpacing: 2, fontSize: 11))),
-                    ]),
-            ),
-            const SizedBox(height: 19),
-            Text(widget.title, style: const TextStyle(fontSize: 22,
-              fontWeight: FontWeight.w900, color: Colors.white)),
-            const SizedBox(height: 6),
-            const Text('TU ENTRETENIMIENTO, EN NEXORA', style: TextStyle(
-              color: azul, fontSize: 10, fontWeight: FontWeight.w900,
-              letterSpacing: 1.4)),
-            const SizedBox(height: 22),
-            if (initialized && c != null) ...[
-              VideoProgressIndicator(c, allowScrubbing: true,
-                colors: const VideoProgressColors(playedColor: azul,
-                  bufferedColor: Colors.white30, backgroundColor: Colors.white12)),
-              const SizedBox(height: 8),
-              ValueListenableBuilder<VideoPlayerValue>(
-                valueListenable: c,
-                builder: (context, value, _) => Row(children: [
-                  Text(formatTime(value.position), style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                  const Spacer(),
-                  IconButton(onPressed: () => _seekBy(-10), icon: const Icon(Icons.replay_10_rounded, color: Colors.white, size: 32)),
-                  IconButton(onPressed: () async {
-                    if (value.isPlaying) { await c.pause(); }
-                    else { if (value.isCompleted) await c.seekTo(Duration.zero); await c.play(); }
-                  }, icon: Icon(value.isPlaying ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded,
-                    color: azul, size: 58)),
-                  IconButton(onPressed: () => _seekBy(10), icon: const Icon(Icons.forward_10_rounded, color: Colors.white, size: 32)),
-                  const Spacer(),
-                  Text(formatTime(value.duration), style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                ]),
-              ),
-            ] else ...[
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: panel,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: azul.withOpacity(.22)),
-                ),
-                child: const Text(
-                  'No hay una señal de video compatible para esta película. '
-                  'NEXORA solo reproducirá fuentes verificadas.',
-                  style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
-                ),
-              ),
-            ],
-            const SizedBox(height: 18),
-            Container(height: 3, decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(5),
-              gradient: const LinearGradient(colors: [azul, morado]))),
-          ],
+        child: Center(
+          child: hasError
+              ? const Padding(
+                  padding: EdgeInsets.all(25),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.error_outline,
+                        color: azul,
+                        size: 55,
+                      ),
+                      SizedBox(height: 15),
+                      Text(
+                        'Fuente de reproducción no disponible.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'NEXORA no reproducirá videos de prueba ni fuentes sin autorización. Esta sección se activará al conectar un enlace oficial compatible.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white60, height: 1.4),
+                      ),
+                    ],
+                  ),
+                )
+              : !initialized
+                  ? const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        CircularProgressIndicator(color: azul),
+                        SizedBox(height: 18),
+                        Text(
+                          'CARGANDO VIDEO...',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text(
+                          'REPRODUCIENDO EN NEXORA',
+                          style: TextStyle(
+                            color: azul,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 2,
+                            fontSize: 11,
+                          ),
+                        ),
+                        const SizedBox(height: 15),
+                        AspectRatio(
+                          aspectRatio: controller.value.aspectRatio,
+                          child: VideoPlayer(controller),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 15, 18, 5),
+                          child: VideoProgressIndicator(
+                            controller,
+                            allowScrubbing: true,
+                            colors: const VideoProgressColors(
+                              playedColor: azul,
+                              bufferedColor: Colors.white30,
+                              backgroundColor: Colors.white12,
+                            ),
+                          ),
+                        ),
+                        ValueListenableBuilder<VideoPlayerValue>(
+                          valueListenable: controller,
+                          builder: (context, value, child) {
+                            return Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 18),
+                              child: Row(
+                                children: [
+                                  Text(
+                                    formatTime(value.position),
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  IconButton(
+                                    onPressed: () async {
+                                      if (value.isPlaying) {
+                                        await controller.pause();
+                                      } else {
+                                        if (value.isCompleted) {
+                                          await controller.seekTo(
+                                            Duration.zero,
+                                          );
+                                        }
+                                        await controller.play();
+                                      }
+                                    },
+                                    icon: Icon(
+                                      value.isPlaying
+                                          ? Icons.pause_circle_filled
+                                          : Icons.play_circle_fill,
+                                      color: azul,
+                                      size: 55,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    formatTime(value.duration),
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 20),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 25),
+                          child: Text(
+                            'Este contenido es una prueba técnica del reproductor NEXORA.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
         ),
       ),
     );
@@ -3385,45 +3260,74 @@ class FullscreenPlayerView extends StatelessWidget {
   final String title;
   final String Function(Duration) formatTime;
 
-  const FullscreenPlayerView({super.key, required this.controller,
-    required this.title, required this.formatTime});
-
-  Future<void> _seek(int seconds) async {
-    final value = controller.value;
-    final target = value.position + Duration(seconds: seconds);
-    await controller.seekTo(target < Duration.zero ? Duration.zero :
-      (target > value.duration ? value.duration : target));
-  }
+  const FullscreenPlayerView({
+    super.key,
+    required this.controller,
+    required this.title,
+    required this.formatTime,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
         title: Text(title, style: const TextStyle(fontSize: 14)),
-        actions: [IconButton(icon: const Icon(Icons.fullscreen_exit_rounded, color: azul),
-          onPressed: () => Navigator.pop(context))]),
-      body: Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        AspectRatio(aspectRatio: controller.value.aspectRatio, child: VideoPlayer(controller)),
-        Padding(padding: const EdgeInsets.fromLTRB(18, 18, 18, 4),
-          child: VideoProgressIndicator(controller, allowScrubbing: true,
-            colors: const VideoProgressColors(playedColor: azul, bufferedColor: Colors.white30, backgroundColor: Colors.white12))),
-        ValueListenableBuilder<VideoPlayerValue>(valueListenable: controller,
-          builder: (context, value, _) => Row(children: [
-            const SizedBox(width: 12),
-            Text(formatTime(value.position), style: const TextStyle(color: Colors.white70, fontSize: 11)),
-            const Spacer(),
-            IconButton(onPressed: () => _seek(-10), icon: const Icon(Icons.replay_10_rounded, color: Colors.white, size: 30)),
-            IconButton(iconSize: 52, color: azul,
-              onPressed: () async { if (value.isPlaying) { await controller.pause(); }
-                else { if (value.isCompleted) await controller.seekTo(Duration.zero); await controller.play(); } },
-              icon: Icon(value.isPlaying ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded)),
-            IconButton(onPressed: () => _seek(10), icon: const Icon(Icons.forward_10_rounded, color: Colors.white, size: 30)),
-            const Spacer(),
-            Text(formatTime(value.duration), style: const TextStyle(color: Colors.white70, fontSize: 11)),
-            const SizedBox(width: 12),
-          ])),
-      ])),
+      ),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AspectRatio(
+              aspectRatio: controller.value.aspectRatio,
+              child: VideoPlayer(controller),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 4),
+              child: VideoProgressIndicator(
+                controller,
+                allowScrubbing: true,
+                colors: const VideoProgressColors(
+                  playedColor: azul,
+                  bufferedColor: Colors.white30,
+                  backgroundColor: Colors.white12,
+                ),
+              ),
+            ),
+            ValueListenableBuilder<VideoPlayerValue>(
+              valueListenable: controller,
+              builder: (context, value, child) => Row(
+                children: [
+                  const SizedBox(width: 18),
+                  Text(formatTime(value.position),
+                      style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  const Spacer(),
+                  IconButton(
+                    iconSize: 52,
+                    color: azul,
+                    onPressed: () async {
+                      if (value.isPlaying) {
+                        await controller.pause();
+                      } else {
+                        if (value.isCompleted) await controller.seekTo(Duration.zero);
+                        await controller.play();
+                      }
+                    },
+                    icon: Icon(value.isPlaying
+                        ? Icons.pause_circle_filled_rounded
+                        : Icons.play_circle_fill_rounded),
+                  ),
+                  const Spacer(),
+                  Text(formatTime(value.duration),
+                      style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  const SizedBox(width: 18),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
