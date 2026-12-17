@@ -1802,7 +1802,15 @@ class _SeriesPageState extends State<SeriesPage> {
                               final rawSummary = (episode['summary'] ?? '').toString()
                                   .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
                                   .replaceAll(RegExp(r'<[^>]*>'), '').trim();
-                              return Container(
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => Navigator.push(context, MaterialPageRoute(
+                                  builder: (_) => MediaSourcePage(
+                                    title: '${series.title} · E$number · $name',
+                                    type: 'series', image: series.image,
+                                  ),
+                                )),
+                                child: Container(
                                 margin: const EdgeInsets.only(bottom: 7),
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(color: fondo.withOpacity(0.65), borderRadius: BorderRadius.circular(10)),
@@ -1825,7 +1833,7 @@ class _SeriesPageState extends State<SeriesPage> {
                                       ),
                                     ),
                                 ]),
-                              );
+                              ));
                             }),
                           ]),
                         );
@@ -2306,7 +2314,8 @@ class _AnimePageState extends State<AnimePage> {
       const SizedBox(height: 15), const Text('SINOPSIS', style: TextStyle(color: azul, fontWeight: FontWeight.w900, letterSpacing: 1)),
       const SizedBox(height: 7), FutureBuilder<String>(future: translateNexoraText(anime.synopsis), builder: (_, snap) => Text(snap.data ?? 'Preparando sinopsis en español…', style: const TextStyle(height: 1.5, color: Colors.white70))),
       const SizedBox(height: 14), SizedBox(width: double.infinity, height: 46, child: OutlinedButton.icon(onPressed: () => saveNexoraFavorite(context: ctx, type: 'anime', id: anime.id.toString(), title: anime.title, category: anime.genres.join(' · '), year: anime.year, description: anime.synopsis, image: anime.image), icon: const Icon(Icons.bookmark_add_outlined), label: const Text('AGREGAR A MI LISTA'), style: OutlinedButton.styleFrom(foregroundColor: azul, side: const BorderSide(color: azul)))),
-      const SizedBox(height: 15), const Text('Información y catálogo de anime. La reproducción se habilitará cuando exista una fuente autorizada.', style: TextStyle(color: Colors.white38, fontSize: 11)),
+      const SizedBox(height: 10), SizedBox(width: double.infinity, height: 48, child: ElevatedButton.icon(onPressed: () { Navigator.pop(ctx); Navigator.push(context, MaterialPageRoute(builder: (_) => MediaSourcePage(title: anime.title, type: 'anime', image: anime.image))); }, icon: const Icon(Icons.play_arrow_rounded), label: const Text('BUSCAR FUENTES PARA REPRODUCIR'), style: ElevatedButton.styleFrom(backgroundColor: azul, foregroundColor: fondo))),
+      const SizedBox(height: 15), const Text('Las fuentes deben estar habilitadas y autorizadas por su proveedor.', style: TextStyle(color: Colors.white38, fontSize: 11)),
       const SizedBox(height: 12), SizedBox(width: double.infinity, child: OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('CERRAR'))),
     ]))));
   }
@@ -2962,6 +2971,24 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     ]),
                   ),
                   const SizedBox(height: 13),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton.icon(
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(
+                        builder: (_) => MediaSourcePage(
+                          title: movie.title, type: 'movie', image: movie.image,
+                        ),
+                      )),
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text('BUSCAR FUENTES PARA REPRODUCIR'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: azul, foregroundColor: fondo,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 13),
                   Builder(
                     builder: (context) {
                       final user = FirebaseAuth.instance.currentUser;
@@ -3025,6 +3052,126 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// FUENTES DE REPRODUCCIÓN NEXORA
+// Adapta el patrón de Xuper: lista de servidores, selección manual y reintento.
+// Las fuentes se administran en Firestore: nexora_sources.
+// Campos: active (bool), type (movie/series/anime/tv), title (string),
+// url (URL directa HLS/MP4 autorizada), label (nombre del servidor), priority (number).
+class NexoraMediaSource {
+  final String label;
+  final String url;
+  final int priority;
+  const NexoraMediaSource({required this.label, required this.url, this.priority = 0});
+}
+
+String _nexoraNormalizeTitle(String value) => value
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^a-z0-9áéíóúñ ]'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+Future<List<NexoraMediaSource>> loadNexoraSources(String type, String title) async {
+  final snapshot = await FirebaseFirestore.instance
+      .collection('nexora_sources')
+      .where('active', isEqualTo: true)
+      .get()
+      .timeout(const Duration(seconds: 20));
+  final wanted = _nexoraNormalizeTitle(title);
+  final found = <NexoraMediaSource>[];
+  for (final doc in snapshot.docs) {
+    final data = doc.data();
+    if ((data['type'] ?? '').toString().toLowerCase() != type.toLowerCase()) continue;
+    if (_nexoraNormalizeTitle((data['title'] ?? '').toString()) != wanted) continue;
+    final rawUrl = (data['url'] ?? '').toString().trim();
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null || !uri.hasAuthority || !{'http', 'https'}.contains(uri.scheme)) continue;
+    found.add(NexoraMediaSource(
+      label: (data['label'] ?? 'Servidor').toString(),
+      url: rawUrl,
+      priority: (data['priority'] as num?)?.toInt() ?? 0,
+    ));
+  }
+  found.sort((a, b) => b.priority.compareTo(a.priority));
+  return found;
+}
+
+class MediaSourcePage extends StatefulWidget {
+  final String title;
+  final String type;
+  final String image;
+  const MediaSourcePage({super.key, required this.title, required this.type, this.image = ''});
+  @override
+  State<MediaSourcePage> createState() => _MediaSourcePageState();
+}
+
+class _MediaSourcePageState extends State<MediaSourcePage> {
+  late Future<List<NexoraMediaSource>> _sources;
+  @override
+  void initState() {
+    super.initState();
+    _sources = loadNexoraSources(widget.type, widget.title);
+  }
+  void _retryLookup() => setState(() => _sources = loadNexoraSources(widget.type, widget.title));
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('FUENTES DISPONIBLES')),
+      body: FutureBuilder<List<NexoraMediaSource>>(
+        future: _sources,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator(color: azul));
+          }
+          if (snapshot.hasError) {
+            return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
+              mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.cloud_off_rounded, color: azul, size: 46),
+                const SizedBox(height: 12),
+                const Text('No se pudo consultar el catálogo de fuentes.', textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(onPressed: _retryLookup, icon: const Icon(Icons.refresh), label: const Text('REINTENTAR')),
+              ],
+            )));
+          }
+          final sources = snapshot.data ?? const <NexoraMediaSource>[];
+          if (sources.isEmpty) {
+            return Center(child: Padding(padding: const EdgeInsets.all(25), child: Column(
+              mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.video_library_outlined, color: azul, size: 52),
+                const SizedBox(height: 14),
+                Text(widget.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 9),
+                const Text('Todavía no hay servidores autorizados registrados para este contenido.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, height: 1.5)),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(onPressed: _retryLookup, icon: const Icon(Icons.refresh), label: const Text('VOLVER A BUSCAR')),
+              ],
+            )));
+          }
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            Text(widget.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 6),
+            Text('${sources.length} servidor(es) disponible(s)', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+            const SizedBox(height: 14),
+            ...sources.asMap().entries.map((entry) {
+              final index = entry.key;
+              final source = entry.value;
+              return Card(color: panel, child: ListTile(
+                leading: CircleAvatar(backgroundColor: azul.withOpacity(.15), child: Text('${index + 1}', style: const TextStyle(color: azul, fontWeight: FontWeight.bold))),
+                title: Text(source.label, style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: const Text('Fuente directa autorizada', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                trailing: const Icon(Icons.play_circle_fill_rounded, color: azul, size: 30),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(
+                  title: widget.title, type: widget.type, image: widget.image, sourceUrl: source.url,
+                ))),
+              ));
+            }),
+          ]);
+        },
       ),
     );
   }
