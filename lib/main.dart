@@ -3300,9 +3300,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (!mounted) return;
       setState(() { sources = found; loadingSources = false; });
       if (found.isNotEmpty) await _playSource(found.first);
+    } on FirebaseException catch (e) {
+      if (!mounted) return;
+      final detail = (e.message ?? '').trim();
+      setState(() {
+        loadingSources = false;
+        sourceError = 'Error de Firebase: ${e.code}' + (detail.isEmpty ? '' : '\n$detail');
+      });
     } catch (e) {
       if (!mounted) return;
-      setState(() { loadingSources = false; sourceError = 'No se pudieron consultar los servidores. Revisa la conexión y los permisos de Firestore.'; });
+      setState(() {
+        loadingSources = false;
+        sourceError = 'Error al consultar Firestore: ${e.toString()}';
+      });
     }
   }
 
@@ -3366,7 +3376,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ? Center(child: Padding(padding: const EdgeInsets.all(26), child: Column(mainAxisSize: MainAxisSize.min, children: [
                     const Icon(Icons.cloud_off_rounded, color: azul, size: 54),
                     const SizedBox(height: 14),
-                    const Text('TODAVÍA NO HAY SERVIDORES', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                    Text(sourceError == null ? 'TODAVÍA NO HAY SERVIDORES' : 'NO SE PUDO CONSULTAR FIRESTORE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1)),
                     const SizedBox(height: 8),
                     Text(sourceError ?? 'No hay una fuente registrada para “${widget.title}”. El reproductor ya está conectado al buscador de fuentes de NEXORA.', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, height: 1.5)),
                     const SizedBox(height: 16),
