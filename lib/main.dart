@@ -3036,219 +3036,170 @@ class PlayerScreen extends StatefulWidget {
   final String title;
   final String type;
   final String image;
+  final String sourceUrl;
 
-  const PlayerScreen({super.key, required this.title, this.type = 'movie', this.image = ''});
+  const PlayerScreen({
+    super.key,
+    required this.title,
+    this.type = 'movie',
+    this.image = '',
+    required this.sourceUrl,
+  });
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  late final VideoPlayerController controller;
+  VideoPlayerController? controller;
+  bool loading = true;
   bool hasError = false;
-  bool initialized = false;
+  String errorMessage = 'No se pudo iniciar la reproducción.';
 
   @override
   void initState() {
     super.initState();
-    saveNexoraHistory(title: widget.title, type: widget.type, image: widget.image);
-    // No se asigna un video de demostración: solo se reproducirán
-    // fuentes directas autorizadas cuando estén configuradas.
-    hasError = true;
+    _connectSource();
   }
 
-  Future<void> _initializePlayer() async {
+  Future<void> _connectSource() async {
+    final uri = Uri.tryParse(widget.sourceUrl.trim());
+    if (uri == null || !uri.hasScheme ||
+        (uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) {
+      if (mounted) {
+        setState(() {
+          loading = false;
+          hasError = true;
+          errorMessage = 'Esta ficha todavía no tiene una fuente directa autorizada.';
+        });
+      }
+      return;
+    }
+
+    final previous = controller;
+    controller = null;
+    await previous?.dispose();
+    if (!mounted) return;
+
+    setState(() {
+      loading = true;
+      hasError = false;
+      errorMessage = '';
+    });
+
+    final next = VideoPlayerController.networkUrl(uri);
+    controller = next;
     try {
-      await controller.initialize();
-      if (!mounted) return;
-      setState(() => initialized = true);
-      await controller.play();
+      await next.initialize().timeout(const Duration(seconds: 30));
+      if (!mounted || controller != next) {
+        await next.dispose();
+        return;
+      }
+      await next.setLooping(false);
+      await next.play();
+      saveNexoraHistory(title: widget.title, type: widget.type, image: widget.image);
+      if (mounted) setState(() => loading = false);
     } catch (_) {
-      if (mounted) setState(() => hasError = true);
+      await next.dispose();
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        hasError = true;
+        errorMessage = 'La fuente no respondió o no es compatible. Verifica el enlace oficial.';
+        if (controller == next) controller = null;
+      });
     }
   }
 
   String formatTime(Duration duration) {
-    final minutes =
-        duration.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final seconds =
-        duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
     final hours = duration.inHours;
-    if (hours > 0) return '$hours:$minutes:$seconds';
-    return '$minutes:$seconds';
+    return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
   }
 
   @override
   void dispose() {
-    controller.dispose();
+    controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final current = controller;
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
-        title: Text(
-          widget.title,
-          style: const TextStyle(fontSize: 16),
-        ),
+        title: Text(widget.title, style: const TextStyle(fontSize: 16)),
         actions: [
-          if (initialized && !hasError)
+          if (!loading && !hasError && current != null)
             IconButton(
               tooltip: 'Pantalla completa',
               icon: const Icon(Icons.fullscreen_rounded, color: azul),
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => FullscreenPlayerView(
-                      controller: controller,
-                      title: widget.title,
-                      formatTime: formatTime,
-                    ),
-                  ),
-                );
-              },
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => FullscreenPlayerView(
+                  controller: current,
+                  title: widget.title,
+                  formatTime: formatTime,
+                ),
+              )),
             ),
         ],
       ),
       body: SafeArea(
         child: Center(
-          child: hasError
-              ? const Padding(
-                  padding: EdgeInsets.all(25),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.error_outline,
-                        color: azul,
-                        size: 55,
-                      ),
-                      SizedBox(height: 15),
-                      Text(
-                        'Fuente de reproducción no disponible.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        'NEXORA no reproducirá videos de prueba ni fuentes sin autorización. Esta sección se activará al conectar un enlace oficial compatible.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white60, height: 1.4),
-                      ),
-                    ],
-                  ),
-                )
-              : !initialized
-                  ? const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        CircularProgressIndicator(color: azul),
-                        SizedBox(height: 18),
-                        Text(
-                          'CARGANDO VIDEO...',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                      ],
+          child: loading
+              ? const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  CircularProgressIndicator(color: azul),
+                  SizedBox(height: 16),
+                  Text('CONECTANDO CON LA FUENTE...', style: TextStyle(color: Colors.white70, letterSpacing: 1.2, fontSize: 11)),
+                ])
+              : hasError || current == null
+                  ? Padding(
+                      padding: const EdgeInsets.all(26),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        const Icon(Icons.signal_wifi_connected_no_internet_4_rounded, color: azul, size: 52),
+                        const SizedBox(height: 14),
+                        Text(errorMessage, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 10),
+                        const Text('NEXORA solo reproduce enlaces directos compatibles y autorizados.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, height: 1.4, fontSize: 12)),
+                        const SizedBox(height: 18),
+                        OutlinedButton.icon(onPressed: _connectSource, icon: const Icon(Icons.refresh), label: const Text('REINTENTAR')),
+                      ]),
                     )
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text(
-                          'REPRODUCIENDO EN NEXORA',
-                          style: TextStyle(
-                            color: azul,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 2,
-                            fontSize: 11,
-                          ),
-                        ),
-                        const SizedBox(height: 15),
-                        AspectRatio(
-                          aspectRatio: controller.value.aspectRatio,
-                          child: VideoPlayer(controller),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 15, 18, 5),
-                          child: VideoProgressIndicator(
-                            controller,
-                            allowScrubbing: true,
-                            colors: const VideoProgressColors(
-                              playedColor: azul,
-                              bufferedColor: Colors.white30,
-                              backgroundColor: Colors.white12,
+                  : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      const Text('REPRODUCIENDO EN NEXORA', style: TextStyle(color: azul, fontWeight: FontWeight.bold, letterSpacing: 1.5, fontSize: 11)),
+                      const SizedBox(height: 14),
+                      AspectRatio(aspectRatio: current.value.aspectRatio > 0 ? current.value.aspectRatio : 16 / 9, child: VideoPlayer(current)),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
+                        child: VideoProgressIndicator(current, allowScrubbing: true, colors: const VideoProgressColors(playedColor: azul, bufferedColor: Colors.white30, backgroundColor: Colors.white12)),
+                      ),
+                      ValueListenableBuilder<VideoPlayerValue>(
+                        valueListenable: current,
+                        builder: (context, value, child) => Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          child: Row(children: [
+                            Text(formatTime(value.position), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                            const Spacer(),
+                            IconButton(
+                              onPressed: () async {
+                                if (value.isPlaying) {
+                                  await current.pause();
+                                } else {
+                                  if (value.isCompleted) await current.seekTo(Duration.zero);
+                                  await current.play();
+                                }
+                              },
+                              icon: Icon(value.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill, color: azul, size: 54),
                             ),
-                          ),
+                            const Spacer(),
+                            Text(formatTime(value.duration), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                          ]),
                         ),
-                        ValueListenableBuilder<VideoPlayerValue>(
-                          valueListenable: controller,
-                          builder: (context, value, child) {
-                            return Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 18),
-                              child: Row(
-                                children: [
-                                  Text(
-                                    formatTime(value.position),
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  IconButton(
-                                    onPressed: () async {
-                                      if (value.isPlaying) {
-                                        await controller.pause();
-                                      } else {
-                                        if (value.isCompleted) {
-                                          await controller.seekTo(
-                                            Duration.zero,
-                                          );
-                                        }
-                                        await controller.play();
-                                      }
-                                    },
-                                    icon: Icon(
-                                      value.isPlaying
-                                          ? Icons.pause_circle_filled
-                                          : Icons.play_circle_fill,
-                                      color: azul,
-                                      size: 55,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  Text(
-                                    formatTime(value.duration),
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 20),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 25),
-                          child: Text(
-                            'Este contenido es una prueba técnica del reproductor NEXORA.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white54,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ]),
         ),
       ),
     );
@@ -4849,7 +4800,11 @@ class _LiveTvPageState extends State<LiveTvPage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => LiveChannelPlayerPage(channel: channel),
+        builder: (_) => PlayerScreen(
+          title: channel.name,
+          type: 'tv',
+          sourceUrl: channel.streamUrl,
+        ),
       ),
     );
   }
