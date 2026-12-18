@@ -22,6 +22,9 @@ const Color morado = Color(0xFF9857FF);
 const Color fondo = Color(0xFF050817);
 const Color panel = Color(0xFF111A30);
 
+// Cuenta administradora principal de NEXORA. La seguridad real también se aplica en Firestore Rules.
+const String nexoraAdminUid = 'UTBeCl3tY3h1X6hq8PkDhaq7vGD3';
+
 class NexoraApp extends StatelessWidget {
   const NexoraApp({super.key});
 
@@ -4539,6 +4542,167 @@ class NotificationsPage extends StatelessWidget {
   }
 }
 
+// PANEL DE ADMINISTRACIÓN DE FUENTES NEXORA
+class NexoraAdminSourcesPage extends StatefulWidget {
+  const NexoraAdminSourcesPage({super.key});
+
+  @override
+  State<NexoraAdminSourcesPage> createState() => _NexoraAdminSourcesPageState();
+}
+
+class _NexoraAdminSourcesPageState extends State<NexoraAdminSourcesPage> {
+  final _collection = FirebaseFirestore.instance.collection('nexora_sources');
+  bool _saving = false;
+
+  bool get _isAdmin => FirebaseAuth.instance.currentUser?.uid == nexoraAdminUid;
+
+  Future<void> _showSourceDialog({DocumentSnapshot<Map<String, dynamic>>? existing}) async {
+    final data = existing?.data() ?? <String, dynamic>{};
+    final titleController = TextEditingController(text: (data['title'] ?? '').toString());
+    final urlController = TextEditingController(text: (data['url'] ?? '').toString());
+    final labelController = TextEditingController(text: (data['label'] ?? '').toString());
+    final aliasesController = TextEditingController(text: data['aliases'] is List ? (data['aliases'] as List).join(', ') : '');
+    var type = (data['type'] ?? 'movie').toString();
+    var active = data['active'] is bool ? data['active'] as bool : true;
+    var priority = (data['priority'] ?? 0).toString();
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, refresh) => AlertDialog(
+        backgroundColor: panel,
+        title: Text(existing == null ? 'REGISTRAR SERVIDOR' : 'EDITAR SERVIDOR', style: const TextStyle(fontWeight: FontWeight.w900)),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(value: type, decoration: const InputDecoration(labelText: 'Tipo de contenido'), items: const [
+            DropdownMenuItem(value: 'movie', child: Text('Película')),
+            DropdownMenuItem(value: 'series', child: Text('Serie / episodio')),
+            DropdownMenuItem(value: 'anime', child: Text('Anime')),
+            DropdownMenuItem(value: 'tv', child: Text('TV en vivo')),
+          ], onChanged: (v) => refresh(() => type = v ?? 'movie')),
+          const SizedBox(height: 10),
+          TextField(controller: titleController, decoration: const InputDecoration(labelText: 'Título exacto en NEXORA')),
+          const SizedBox(height: 10),
+          TextField(controller: urlController, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'URL directa del video (MP4 / M3U8)')),
+          const SizedBox(height: 10),
+          TextField(controller: labelController, decoration: const InputDecoration(labelText: 'Nombre del servidor (opcional)')),
+          const SizedBox(height: 10),
+          TextField(controller: aliasesController, decoration: const InputDecoration(labelText: 'Alias separados por coma (opcional)')),
+          const SizedBox(height: 10),
+          TextField(controller: TextEditingController(text: priority), keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Prioridad (número)'), onChanged: (v) => priority = v),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Servidor activo'), value: active, onChanged: (v) => refresh(() => active = v)),
+          const Text('Usa únicamente enlaces directos a contenido que tengas derecho a distribuir. No sirven enlaces a páginas web ni enlaces de póster.', style: TextStyle(color: Colors.white54, fontSize: 11)),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('CANCELAR')),
+          ElevatedButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('GUARDAR')),
+        ],
+      )),
+    );
+    if (result != true) return;
+    final title = titleController.text.trim();
+    final rawUrl = urlController.text.trim();
+    final uri = Uri.tryParse(rawUrl);
+    if (title.isEmpty || uri == null || !['http', 'https'].contains(uri.scheme) || uri.host.isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Escribe un título y una URL directa HTTP o HTTPS válida.')));
+      return;
+    }
+    if (!_isAdmin) return;
+    setState(() => _saving = true);
+    try {
+      final aliases = aliasesController.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      final payload = <String, dynamic>{
+        'type': type,
+        'title': title,
+        'url': rawUrl,
+        'label': labelController.text.trim().isEmpty ? 'Servidor NEXORA' : labelController.text.trim(),
+        'aliases': aliases,
+        'active': active,
+        'priority': int.tryParse(priority) ?? 0,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+      if (existing == null) {
+        payload['createdAt'] = FieldValue.serverTimestamp();
+        payload['createdBy'] = nexoraAdminUid;
+        await _collection.add(payload);
+      } else {
+        await _collection.doc(existing.id).update(payload);
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Servidor guardado correctamente.')));
+    } on FirebaseException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Firebase: ${e.code}. Revisa las reglas de administración.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _deleteSource(String id) async {
+    final confirm = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: panel,
+      title: const Text('Eliminar servidor'),
+      content: const Text('¿Quieres eliminar esta fuente de reproducción?'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('CANCELAR')), ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ELIMINAR'))],
+    ));
+    if (confirm != true || !_isAdmin) return;
+    try {
+      await _collection.doc(id).delete();
+    } on FirebaseException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo eliminar: ${e.code}. Revisa las reglas de administración.')));
+    }
+  }
+
+  Future<void> _toggleActive(DocumentSnapshot<Map<String, dynamic>> doc, bool value) async {
+    if (!_isAdmin) return;
+    try {
+      await _collection.doc(doc.id).update({'active': value, 'updatedAt': FieldValue.serverTimestamp()});
+    } on FirebaseException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo actualizar: ${e.code}. Revisa las reglas de administración.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_isAdmin) return const Scaffold(backgroundColor: fondo, body: Center(child: Text('ACCESO NO AUTORIZADO')));
+    return Scaffold(
+      backgroundColor: fondo,
+      appBar: AppBar(title: const Text('ADMINISTRACIÓN NEXORA')),
+      floatingActionButton: FloatingActionButton.extended(onPressed: _saving ? null : () => _showSourceDialog(), backgroundColor: azul, foregroundColor: fondo, icon: const Icon(Icons.add), label: const Text('AGREGAR FUENTE')),
+      body: SafeArea(child: Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 12), child: Container(width: double.infinity, padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: azul.withOpacity(.25))), child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('GESTOR DE SERVIDORES', style: TextStyle(color: azul, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          SizedBox(height: 6),
+          Text('Registra y administra enlaces directos para películas, series, anime y TV. Los títulos deben coincidir con los del catálogo.', style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
+        ]))),
+        if (_saving) const LinearProgressIndicator(color: azul),
+        Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _collection.orderBy('updatedAt', descending: true).snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('No se pudieron cargar las fuentes: ${snapshot.error}', textAlign: TextAlign.center)));
+            if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: azul));
+            final docs = snapshot.data!.docs;
+            if (docs.isEmpty) return const Center(child: Text('Todavía no has registrado servidores.', style: TextStyle(color: Colors.white60)));
+            return ListView.builder(padding: const EdgeInsets.fromLTRB(14, 4, 14, 90), itemCount: docs.length, itemBuilder: (context, index) {
+              final doc = docs[index];
+              final data = doc.data();
+              final active = data['active'] == true;
+              final type = (data['type'] ?? 'movie').toString();
+              final typeName = {'movie': 'PELÍCULA', 'series': 'SERIE', 'anime': 'ANIME', 'tv': 'TV'}[type] ?? type.toUpperCase();
+              return Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(15), border: Border.all(color: active ? azul.withOpacity(.25) : Colors.white10)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [Expanded(child: Text((data['title'] ?? 'Sin título').toString(), style: const TextStyle(fontWeight: FontWeight.w900))), Text(typeName, style: const TextStyle(color: azul, fontSize: 9, fontWeight: FontWeight.w900))]),
+                const SizedBox(height: 5),
+                Text((data['label'] ?? 'Servidor NEXORA').toString(), style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                const SizedBox(height: 4),
+                Text((data['url'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white38, fontSize: 10)),
+                Row(children: [Expanded(child: Row(children: [Switch(value: active, activeColor: azul, onChanged: (v) => _toggleActive(doc, v)), Text(active ? 'ACTIVO' : 'INACTIVO', style: TextStyle(color: active ? azul : Colors.white54, fontSize: 10, fontWeight: FontWeight.bold))])), IconButton(tooltip: 'Editar', onPressed: () => _showSourceDialog(existing: doc), icon: const Icon(Icons.edit_outlined, color: azul)), IconButton(tooltip: 'Eliminar', onPressed: () => _deleteSource(doc.id), icon: const Icon(Icons.delete_outline, color: Colors.redAccent))]),
+              ]));
+            });
+          },
+        )),
+      ])),
+    );
+  }
+}
+
 // PERFIL
 
 class ProfilePage extends StatelessWidget {
@@ -4761,6 +4925,16 @@ class ProfilePage extends StatelessWidget {
             subtitulo: 'Acceso restringido con verificación de contraseña',
             accion: () => abrirZona18(context),
           ),
+          if (user?.uid == nexoraAdminUid) ...[
+            const SizedBox(height: 5),
+            opcionPerfil(
+              context: context,
+              icono: Icons.admin_panel_settings_rounded,
+              titulo: 'Administración NEXORA',
+              subtitulo: 'Gestiona servidores de películas, series y anime',
+              accion: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NexoraAdminSourcesPage())),
+            ),
+          ],
           const SizedBox(height: 13),
           const Text('ACERCA DE NEXORA', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
           const SizedBox(height: 12),
