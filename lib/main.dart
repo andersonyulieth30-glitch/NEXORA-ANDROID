@@ -2555,7 +2555,7 @@ class _AnimePageState extends State<AnimePage> {
 // Client ID público de la aplicación NEXORA (autenticación PKCE; no hay Client Secret).
 const String traktClientId = 'ZADeKGYMPI9YP1IKaFnN1cJB236p3r6ESLOBD4YNvuc';
 
-Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'trending'}) async {
+Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'trending', int page = 1}) async {
   final headers = {
     'Content-Type': 'application/json',
     'trakt-api-version': '2',
@@ -2563,8 +2563,8 @@ Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'tr
   };
   final safeCatalog = const {'trending', 'popular', 'anticipated', 'boxoffice'}.contains(catalog) ? catalog : 'trending';
   final endpoint = query.trim().isEmpty
-      ? Uri.https('api.trakt.tv', '/movies/$safeCatalog', {'page': '1', 'limit': '40', 'extended': 'full'})
-      : Uri.https('api.trakt.tv', '/search/movie', {'query': query.trim(), 'page': '1', 'limit': '40', 'extended': 'full'});
+      ? Uri.https('api.trakt.tv', '/movies/$safeCatalog', {'page': page.toString(), 'limit': '40', 'extended': 'full'})
+      : Uri.https('api.trakt.tv', '/search/movie', {'query': query.trim(), 'page': page.toString(), 'limit': '40', 'extended': 'full'});
   final response = await http.get(endpoint, headers: headers).timeout(const Duration(seconds: 25));
   if (response.statusCode != 200) {
     throw Exception('Trakt respondió ${response.statusCode}.');
@@ -2645,6 +2645,10 @@ class _MoviesPageState extends State<MoviesPage> {
   String selectedGenre = 'Todas';
   String selectedCatalog = 'trending';
   String? loadError;
+  int currentPage = 1;
+  bool loadingMore = false;
+  bool hasMoreMovies = true;
+  String lastQuery = '';
 
   @override
   void initState() {
@@ -2657,14 +2661,18 @@ class _MoviesPageState extends State<MoviesPage> {
       setState(() {
         loading = true;
         loadError = null;
+        currentPage = 1;
+        lastQuery = query;
+        hasMoreMovies = true;
       });
     }
     try {
-      final found = await loadTraktMovies(query: query, catalog: selectedCatalog);
+      final found = await loadTraktMovies(query: query, catalog: selectedCatalog, page: 1);
       if (!mounted) return;
       setState(() {
         archiveMovies = found;
         loading = false;
+        hasMoreMovies = found.length >= 40;
         if (found.isEmpty) loadError = 'No encontramos películas. Prueba con otro título.';
       });
     } catch (_) {
@@ -2673,6 +2681,32 @@ class _MoviesPageState extends State<MoviesPage> {
         loading = false;
         loadError = 'No fue posible cargar el catálogo de Trakt. Revisa tu conexión e inténtalo de nuevo.';
       });
+    }
+  }
+
+  Future<void> loadMoreMovies() async {
+    if (loadingMore || loading || !hasMoreMovies) return;
+    setState(() => loadingMore = true);
+    final nextPage = currentPage + 1;
+    try {
+      final found = await loadTraktMovies(
+        query: lastQuery, catalog: selectedCatalog, page: nextPage,
+      );
+      if (!mounted) return;
+      final existing = archiveMovies.map((m) => '${m.title.toLowerCase()}|${m.year}').toSet();
+      final unique = found.where((m) => !existing.contains('${m.title.toLowerCase()}|${m.year}')).toList();
+      setState(() {
+        archiveMovies.addAll(unique);
+        currentPage = nextPage;
+        hasMoreMovies = found.length >= 40;
+        loadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => loadingMore = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No pudimos cargar más películas. Inténtalo de nuevo.')),
+      );
     }
   }
 
@@ -2836,6 +2870,23 @@ class _MoviesPageState extends State<MoviesPage> {
                 crossAxisCount: 2, crossAxisSpacing: 13, mainAxisSpacing: 18, childAspectRatio: .61),
               itemBuilder: (context, index) => MoviePoster(movie: results[index]),
             ),
+            if (hasMoreMovies || loadingMore) ...[
+              const SizedBox(height: 20),
+              Center(
+                child: OutlinedButton.icon(
+                  onPressed: loadingMore ? null : loadMoreMovies,
+                  icon: loadingMore
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: azul))
+                      : const Icon(Icons.expand_more_rounded),
+                  label: Text(loadingMore ? 'CARGANDO...' : 'VER MÁS PELÍCULAS'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: azul,
+                    side: BorderSide(color: azul.withOpacity(.6)),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
+                  ),
+                ),
+              ),
+            ],
           ],
           if (!loading && loadError == null && results.isEmpty)
             const Padding(padding: EdgeInsets.symmetric(vertical: 45), child: Text(
@@ -3760,26 +3811,41 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                                   ),
                                                   const Spacer(),
                                                   IconButton(
+                                                    tooltip: value.volume > 0 ? 'Silenciar' : 'Activar sonido',
+                                                    onPressed: () => current.setVolume(value.volume > 0 ? 0 : 1),
+                                                    icon: Icon(value.volume > 0 ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: azul),
+                                                  ),
+                                                  IconButton(
                                                     onPressed: () async {
                                                       if (value.isPlaying) {
                                                         await current.pause();
                                                       } else {
                                                         if (value.isCompleted) {
-                                                          await current.seekTo(
-                                                            Duration.zero,
-                                                          );
+                                                          await current.seekTo(Duration.zero);
                                                         }
                                                         await current.play();
                                                       }
                                                     },
                                                     icon: Icon(
-                                                      value.isPlaying
-                                                          ? Icons
-                                                              .pause_circle_filled
-                                                          : Icons
-                                                              .play_circle_fill,
+                                                      value.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill,
                                                       color: azul,
                                                       size: 55,
+                                                    ),
+                                                  ),
+                                                  PopupMenuButton<double>(
+                                                    tooltip: 'Velocidad',
+                                                    initialValue: value.playbackSpeed,
+                                                    onSelected: (speed) => current.setPlaybackSpeed(speed),
+                                                    itemBuilder: (_) => const [
+                                                      PopupMenuItem(value: .75, child: Text('0.75×')),
+                                                      PopupMenuItem(value: 1, child: Text('Normal')),
+                                                      PopupMenuItem(value: 1.25, child: Text('1.25×')),
+                                                      PopupMenuItem(value: 1.5, child: Text('1.5×')),
+                                                      PopupMenuItem(value: 2, child: Text('2×')),
+                                                    ],
+                                                    child: Padding(
+                                                      padding: const EdgeInsets.all(10),
+                                                      child: Text('${value.playbackSpeed}×', style: const TextStyle(color: azul, fontWeight: FontWeight.w800)),
                                                     ),
                                                   ),
                                                   const Spacer(),
@@ -3859,6 +3925,11 @@ class FullscreenPlayerView extends StatelessWidget {
                   const SizedBox(width: 18),
                   Text(formatTime(value.position),
                       style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  IconButton(
+                    tooltip: value.volume > 0 ? 'Silenciar' : 'Activar sonido',
+                    onPressed: () => controller.setVolume(value.volume > 0 ? 0 : 1),
+                    icon: Icon(value.volume > 0 ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: azul),
+                  ),
                   const Spacer(),
                   IconButton(
                     iconSize: 52,
@@ -3876,6 +3947,22 @@ class FullscreenPlayerView extends StatelessWidget {
                         : Icons.play_circle_fill_rounded),
                   ),
                   const Spacer(),
+                  PopupMenuButton<double>(
+                    tooltip: 'Velocidad',
+                    initialValue: value.playbackSpeed,
+                    onSelected: (speed) => controller.setPlaybackSpeed(speed),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: .75, child: Text('0.75×')),
+                      PopupMenuItem(value: 1, child: Text('Normal')),
+                      PopupMenuItem(value: 1.25, child: Text('1.25×')),
+                      PopupMenuItem(value: 1.5, child: Text('1.5×')),
+                      PopupMenuItem(value: 2, child: Text('2×')),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Text('${value.playbackSpeed}×', style: const TextStyle(color: azul, fontWeight: FontWeight.w800)),
+                    ),
+                  ),
                   Text(formatTime(value.duration),
                       style: const TextStyle(color: Colors.white70, fontSize: 12)),
                   const SizedBox(width: 18),
