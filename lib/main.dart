@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 import 'package:http/http.dart' as http;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 import 'dart:convert';
 
 Future<void> main() async {
@@ -3248,7 +3249,12 @@ class PlayerScreen extends StatefulWidget {
   final String type;
   final String image;
 
-  const PlayerScreen({super.key, required this.title, this.type = 'movie', this.image = ''});
+  const PlayerScreen({
+    super.key,
+    required this.title,
+    this.type = 'movie',
+    this.image = '',
+  });
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -3256,11 +3262,13 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen> {
   VideoPlayerController? controller;
+  WebViewController? webController;
   List<Map<String, dynamic>> sources = [];
   bool loadingSources = true;
   bool loadingVideo = false;
   bool hasError = false;
   bool initialized = false;
+  bool usingWebView = false;
   String? selectedUrl;
   String? sourceError;
 
@@ -3270,15 +3278,66 @@ class _PlayerScreenState extends State<PlayerScreen> {
       .replaceAll(RegExp(r'[^a-z0-9áéíóúñ ]'), ' ')
       .replaceAll(RegExp(r'\s+'), ' ');
 
+  bool _isDirectVideo(Map<String, dynamic> source, String url) {
+    final explicitMode = [
+      source['mode'],
+      source['format'],
+      source['urlType'],
+      source['typeUrl'],
+    ].whereType<Object>().map((e) => e.toString().toLowerCase()).join(' ');
+    if (source['direct'] == true ||
+        explicitMode.contains('direct') ||
+        explicitMode.contains('mp4') ||
+        explicitMode.contains('m3u8') ||
+        explicitMode.contains('hls')) {
+      return true;
+    }
+
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    final path = uri.path.toLowerCase();
+    return path.endsWith('.mp4') ||
+        path.endsWith('.m3u8') ||
+        path.endsWith('.webm') ||
+        path.endsWith('.mov') ||
+        path.endsWith('.m4v');
+  }
+
+  String _webPlaybackUrl(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null || uri.host != 'drive.google.com') return rawUrl;
+
+    // Convierte enlaces compartidos de Drive a su reproductor de vista previa.
+    String? fileId;
+    final match = RegExp(r'/file/d/([^/]+)').firstMatch(uri.path);
+    if (match != null) {
+      fileId = match.group(1);
+    } else {
+      fileId = uri.queryParameters['id'];
+    }
+    if (fileId == null || fileId.isEmpty) return rawUrl;
+    return Uri.https('drive.google.com', '/file/d/$fileId/preview').toString();
+  }
+
   @override
   void initState() {
     super.initState();
-    saveNexoraHistory(title: widget.title, type: widget.type, image: widget.image);
+    saveNexoraHistory(
+      title: widget.title,
+      type: widget.type,
+      image: widget.image,
+    );
     _loadSources();
   }
 
   Future<void> _loadSources() async {
-    if (mounted) setState(() { loadingSources = true; sourceError = null; });
+    if (mounted) {
+      setState(() {
+        loadingSources = true;
+        sourceError = null;
+        hasError = false;
+      });
+    }
     try {
       final snapshot = await FirebaseFirestore.instance
           .collection('nexora_sources')
@@ -3288,27 +3347,44 @@ class _PlayerScreenState extends State<PlayerScreen> {
       final found = <Map<String, dynamic>>[];
       for (final doc in snapshot.docs) {
         final data = doc.data();
-        if ((data['type'] ?? '').toString().toLowerCase() != widget.type.toLowerCase()) continue;
+        if ((data['type'] ?? '').toString().toLowerCase() !=
+            widget.type.toLowerCase()) {
+          continue;
+        }
         final names = <String>[
           (data['title'] ?? '').toString(),
-          if (data['aliases'] is List) ...List<String>.from(data['aliases'].map((e) => e.toString())),
+          if (data['aliases'] is List)
+            ...List<String>.from(
+              data['aliases'].map((e) => e.toString()),
+            ),
         ];
         if (!names.any((name) => _normalize(name) == wanted)) continue;
         final rawUrl = (data['url'] ?? '').toString().trim();
         final uri = Uri.tryParse(rawUrl);
-        if (uri == null || !['http', 'https'].contains(uri.scheme) || uri.host.isEmpty) continue;
+        if (uri == null ||
+            !['http', 'https'].contains(uri.scheme) ||
+            uri.host.isEmpty) {
+          continue;
+        }
         found.add({...data, 'url': rawUrl, 'id': doc.id});
       }
-      found.sort((a, b) => ((b['priority'] as num?)?.toInt() ?? 0).compareTo((a['priority'] as num?)?.toInt() ?? 0));
+      found.sort(
+        (a, b) => ((b['priority'] as num?)?.toInt() ?? 0)
+            .compareTo((a['priority'] as num?)?.toInt() ?? 0),
+      );
       if (!mounted) return;
-      setState(() { sources = found; loadingSources = false; });
+      setState(() {
+        sources = found;
+        loadingSources = false;
+      });
       if (found.isNotEmpty) await _playSource(found.first);
     } on FirebaseException catch (e) {
       if (!mounted) return;
       final detail = (e.message ?? '').trim();
       setState(() {
         loadingSources = false;
-        sourceError = 'Error de Firebase: ${e.code}' + (detail.isEmpty ? '' : '\n$detail');
+        sourceError = 'Error de Firebase: ${e.code}' +
+            (detail.isEmpty ? '' : '\n$detail');
       });
     } catch (e) {
       if (!mounted) return;
@@ -3320,31 +3396,123 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _playSource(Map<String, dynamic> source) async {
-    final url = (source['url'] ?? '').toString();
+    final url = (source['url'] ?? '').toString().trim();
     if (url.isEmpty) return;
-    setState(() { loadingVideo = true; initialized = false; hasError = false; selectedUrl = url; });
+
+    final direct = _isDirectVideo(source, url);
+    if (mounted) {
+      setState(() {
+        loadingVideo = true;
+        initialized = false;
+        hasError = false;
+        selectedUrl = url;
+        usingWebView = !direct;
+        webController = null;
+      });
+    }
+
     final previous = controller;
     controller = null;
     await previous?.dispose();
-    final next = VideoPlayerController.networkUrl(Uri.parse(url));
-    controller = next;
+
+    if (direct) {
+      final next = VideoPlayerController.networkUrl(Uri.parse(url));
+      controller = next;
+      try {
+        await next.initialize();
+        if (!mounted || controller != next) {
+          await next.dispose();
+          return;
+        }
+        setState(() {
+          initialized = true;
+          loadingVideo = false;
+        });
+        await next.play();
+      } catch (_) {
+        if (!mounted || controller != next) return;
+        setState(() {
+          hasError = true;
+          initialized = false;
+          loadingVideo = false;
+        });
+      }
+      return;
+    }
+
     try {
-      await next.initialize();
-      if (!mounted || controller != next) { await next.dispose(); return; }
-      setState(() { initialized = true; loadingVideo = false; });
-      await next.play();
+      final pageUrl = _webPlaybackUrl(url);
+      final nextWeb = WebViewController();
+      webController = nextWeb;
+      await nextWeb.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await nextWeb.setBackgroundColor(Colors.black);
+      await nextWeb.setMediaPlaybackRequiresUserGesture(false);
+      await nextWeb.setNavigationDelegate(
+        NavigationDelegate(
+          onPageStarted: (_) {
+            if (!mounted || webController != nextWeb) return;
+            setState(() {
+              loadingVideo = true;
+              hasError = false;
+            });
+          },
+          onPageFinished: (_) {
+            if (!mounted || webController != nextWeb) return;
+            setState(() {
+              initialized = true;
+              loadingVideo = false;
+              hasError = false;
+            });
+          },
+          onWebResourceError: (error) {
+            if (!mounted ||
+                webController != nextWeb ||
+                error.isForMainFrame != true) {
+              return;
+            }
+            setState(() {
+              loadingVideo = false;
+              hasError = true;
+              initialized = false;
+            });
+          },
+        ),
+      );
+      await nextWeb.loadRequest(Uri.parse(pageUrl));
+      if (!mounted || webController != nextWeb) return;
+      // onPageFinished normally changes these values; this fallback avoids
+      // leaving the screen in a loading state on pages with unusual callbacks.
+      setState(() {
+        loadingVideo = false;
+        initialized = true;
+      });
     } catch (_) {
-      if (!mounted || controller != next) return;
-      setState(() { hasError = true; initialized = false; loadingVideo = false; });
+      if (!mounted) return;
+      setState(() {
+        hasError = true;
+        initialized = false;
+        loadingVideo = false;
+      });
     }
   }
 
   String formatTime(Duration duration) {
-    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    final minutes =
+        duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds =
+        duration.inSeconds.remainder(60).toString().padLeft(2, '0');
     final hours = duration.inHours;
     if (hours > 0) return '$hours:$minutes:$seconds';
     return '$minutes:$seconds';
+  }
+
+  void _tryAnotherSource() {
+    if (sources.isEmpty) return;
+    final next = sources.firstWhere(
+      (source) => source['url'] != selectedUrl,
+      orElse: () => sources.first,
+    );
+    _playSource(next);
   }
 
   @override
@@ -3356,62 +3524,278 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final current = controller;
+    final web = webController;
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
         title: Text(widget.title, style: const TextStyle(fontSize: 16)),
         actions: [
-          if (initialized && current != null)
+          if (initialized && !usingWebView && current != null)
             IconButton(
               tooltip: 'Pantalla completa',
               icon: const Icon(Icons.fullscreen_rounded, color: azul),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => FullscreenPlayerView(controller: current, title: widget.title, formatTime: formatTime),
-              )),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => FullscreenPlayerView(
+                    controller: current,
+                    title: widget.title,
+                    formatTime: formatTime,
+                  ),
+                ),
+              ),
+            ),
+          if (initialized && usingWebView && web != null)
+            IconButton(
+              tooltip: 'Recargar página',
+              icon: const Icon(Icons.refresh_rounded, color: azul),
+              onPressed: () => web.reload(),
             ),
         ],
       ),
       body: SafeArea(
         child: loadingSources || loadingVideo
-            ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [CircularProgressIndicator(color: azul), SizedBox(height: 14), Text('BUSCANDO Y CONECTANDO SERVIDORES…', style: TextStyle(color: Colors.white70, fontSize: 11, letterSpacing: 1.1))]))
+            ? const Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(color: azul),
+                    SizedBox(height: 14),
+                    Text(
+                      'BUSCANDO Y CONECTANDO SERVIDORES…',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                  ],
+                ),
+              )
             : sources.isEmpty
-                ? Center(child: Padding(padding: const EdgeInsets.all(26), child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.cloud_off_rounded, color: azul, size: 54),
-                    const SizedBox(height: 14),
-                    Text(sourceError == null ? 'TODAVÍA NO HAY SERVIDORES' : 'NO SE PUDO CONSULTAR FIRESTORE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1)),
-                    const SizedBox(height: 8),
-                    Text(sourceError ?? 'No hay una fuente registrada para “${widget.title}”. El reproductor ya está conectado al buscador de fuentes de NEXORA.', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, height: 1.5)),
-                    const SizedBox(height: 16),
-                    OutlinedButton.icon(onPressed: _loadSources, icon: const Icon(Icons.refresh), label: const Text('VOLVER A BUSCAR')),
-                  ])))
-                : hasError
-                    ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.error_outline, color: azul, size: 52),
-                        const SizedBox(height: 12),
-                        const Text('ESTE SERVIDOR NO RESPONDIÓ', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 14),
-                        OutlinedButton.icon(onPressed: () { final next = sources.firstWhere((s) => s['url'] != selectedUrl, orElse: () => sources.first); _playSource(next); }, icon: const Icon(Icons.swap_horiz), label: const Text('PROBAR OTRO SERVIDOR')),
-                      ])))
-                    : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        if (sources.length > 1)
-                          Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 12), child: DropdownButtonFormField<String>(
-                            value: selectedUrl,
-                            dropdownColor: panel,
-                            decoration: const InputDecoration(labelText: 'SERVIDOR', border: OutlineInputBorder()),
-                            items: sources.map((source) => DropdownMenuItem<String>(value: source['url'].toString(), child: Text((source['label'] ?? 'Servidor ${sources.indexOf(source) + 1}').toString(), overflow: TextOverflow.ellipsis))).toList(),
-                            onChanged: (url) { if (url == null) return; final source = sources.firstWhere((s) => s['url'] == url); _playSource(source); },
-                          )),
-                        if (current != null && initialized) ...[
-                          AspectRatio(aspectRatio: current.value.aspectRatio, child: VideoPlayer(current)),
-                          Padding(padding: const EdgeInsets.fromLTRB(18, 15, 18, 5), child: VideoProgressIndicator(current, allowScrubbing: true, colors: const VideoProgressColors(playedColor: azul, bufferedColor: Colors.white30, backgroundColor: Colors.white12))),
-                          ValueListenableBuilder<VideoPlayerValue>(valueListenable: current, builder: (context, value, child) => Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: Row(children: [
-                            Text(formatTime(value.position), style: const TextStyle(color: Colors.white70, fontSize: 12)), const Spacer(),
-                            IconButton(onPressed: () async { if (value.isPlaying) { await current.pause(); } else { if (value.isCompleted) await current.seekTo(Duration.zero); await current.play(); } }, icon: Icon(value.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill, color: azul, size: 55)),
-                            const Spacer(), Text(formatTime(value.duration), style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                          ]))),
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(26),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.cloud_off_rounded,
+                            color: azul,
+                            size: 54,
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            sourceError == null
+                                ? 'TODAVÍA NO HAY SERVIDORES'
+                                : 'NO SE PUDO CONSULTAR FIRESTORE',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            sourceError ??
+                                'No hay una fuente registrada para “${widget.title}”.',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              height: 1.5,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          OutlinedButton.icon(
+                            onPressed: _loadSources,
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('VOLVER A BUSCAR'),
+                          ),
                         ],
-                      ]),
+                      ),
+                    ),
+                  )
+                : hasError
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.error_outline,
+                                color: azul,
+                                size: 52,
+                              ),
+                              const SizedBox(height: 12),
+                              const Text(
+                                'ESTE SERVIDOR NO RESPONDIÓ',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'Comprueba que el enlace sea público y permita reproducir el vídeo.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: Colors.white60),
+                              ),
+                              const SizedBox(height: 14),
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  final source = sources.firstWhere(
+                                    (s) => s['url'] == selectedUrl,
+                                    orElse: () => sources.first,
+                                  );
+                                  _playSource(source);
+                                },
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('REINTENTAR'),
+                              ),
+                              if (sources.length > 1)
+                                TextButton.icon(
+                                  onPressed: _tryAnotherSource,
+                                  icon: const Icon(Icons.swap_horiz),
+                                  label: const Text('PROBAR OTRO SERVIDOR'),
+                                ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : Column(
+                        children: [
+                          if (sources.length > 1)
+                            Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                              child: DropdownButtonFormField<String>(
+                                value: selectedUrl,
+                                dropdownColor: panel,
+                                decoration: const InputDecoration(
+                                  labelText: 'SERVIDOR',
+                                  border: OutlineInputBorder(),
+                                ),
+                                items: sources
+                                    .map(
+                                      (source) => DropdownMenuItem<String>(
+                                        value: source['url'].toString(),
+                                        child: Text(
+                                          (source['label'] ??
+                                                  'Servidor ${sources.indexOf(source) + 1}')
+                                              .toString(),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (url) {
+                                  if (url == null) return;
+                                  final source = sources.firstWhere(
+                                    (s) => s['url'] == url,
+                                  );
+                                  _playSource(source);
+                                },
+                              ),
+                            ),
+                          Expanded(
+                            child: usingWebView && web != null
+                                ? WebViewWidget(controller: web)
+                                : current != null && initialized
+                                    ? Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          AspectRatio(
+                                            aspectRatio:
+                                                current.value.aspectRatio,
+                                            child: VideoPlayer(current),
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              18,
+                                              15,
+                                              18,
+                                              5,
+                                            ),
+                                            child: VideoProgressIndicator(
+                                              current,
+                                              allowScrubbing: true,
+                                              colors:
+                                                  const VideoProgressColors(
+                                                playedColor: azul,
+                                                bufferedColor: Colors.white30,
+                                                backgroundColor: Colors.white12,
+                                              ),
+                                            ),
+                                          ),
+                                          ValueListenableBuilder<
+                                              VideoPlayerValue>(
+                                            valueListenable: current,
+                                            builder: (context, value, child) =>
+                                                Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 18,
+                                              ),
+                                              child: Row(
+                                                children: [
+                                                  Text(
+                                                    formatTime(value.position),
+                                                    style: const TextStyle(
+                                                      color: Colors.white70,
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+                                                  const Spacer(),
+                                                  IconButton(
+                                                    onPressed: () async {
+                                                      if (value.isPlaying) {
+                                                        await current.pause();
+                                                      } else {
+                                                        if (value.isCompleted) {
+                                                          await current.seekTo(
+                                                            Duration.zero,
+                                                          );
+                                                        }
+                                                        await current.play();
+                                                      }
+                                                    },
+                                                    icon: Icon(
+                                                      value.isPlaying
+                                                          ? Icons
+                                                              .pause_circle_filled
+                                                          : Icons
+                                                              .play_circle_fill,
+                                                      color: azul,
+                                                      size: 55,
+                                                    ),
+                                                  ),
+                                                  const Spacer(),
+                                                  Text(
+                                                    formatTime(value.duration),
+                                                    style: const TextStyle(
+                                                      color: Colors.white70,
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : const Center(
+                                        child: Text(
+                                          'No se pudo iniciar el reproductor.',
+                                          style: TextStyle(
+                                            color: Colors.white70,
+                                          ),
+                                        ),
+                                      ),
+                          ),
+                        ],
+                      ),
       ),
     );
   }
