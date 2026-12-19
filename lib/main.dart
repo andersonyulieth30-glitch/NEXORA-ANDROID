@@ -1305,7 +1305,6 @@ class MovieData {
   final String description;
   final String duration;
   final String image;
-  final String traktId;
 
   const MovieData({
     required this.title,
@@ -1314,7 +1313,6 @@ class MovieData {
     required this.description,
     required this.duration,
     required this.image,
-    this.traktId = '',
   });
 }
 
@@ -2557,7 +2555,7 @@ class _AnimePageState extends State<AnimePage> {
 // Client ID público de la aplicación NEXORA (autenticación PKCE; no hay Client Secret).
 const String traktClientId = 'ZADeKGYMPI9YP1IKaFnN1cJB236p3r6ESLOBD4YNvuc';
 
-Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'trending', int page = 1, bool includeTranslations = true}) async {
+Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'trending', int page = 1}) async {
   final headers = {
     'Content-Type': 'application/json',
     'trakt-api-version': '2',
@@ -2585,7 +2583,7 @@ Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'tr
     final ids = movie['ids'] is Map ? Map<String, dynamic>.from(movie['ids']) : <String, dynamic>{};
     final traktId = ids['trakt'];
     String synopsis = 'Sin sinopsis disponible en español.';
-    if (traktId != null && includeTranslations) {
+    if (traktId != null) {
       try {
         final translationUri = Uri.https('api.trakt.tv', '/movies/$traktId/translations/es');
         final translationResponse = await http.get(translationUri, headers: headers).timeout(const Duration(seconds: 12));
@@ -2626,7 +2624,6 @@ Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'tr
       description: synopsis,
       duration: runtimeText,
       image: imageUrl,
-      traktId: (ids['trakt'] ?? '').toString(),
     );
   }));
   return results;
@@ -2745,13 +2742,8 @@ class _MoviesPageState extends State<MoviesPage> {
           Text('CINE NEXORA', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.6)),
         ]),
         iconTheme: const IconThemeData(color: azul),
-        actions: [
-          if (FirebaseAuth.instance.currentUser?.uid == nexoraAdminUid)
-            IconButton(tooltip: 'Gestor de enlaces de películas', icon: const Icon(Icons.link_rounded, color: morado),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NexoraMovieLinkManagerPage()))),
-          IconButton(onPressed: loading ? null : loadMovies,
-            icon: const Icon(Icons.refresh_rounded, color: azul), tooltip: 'Actualizar catálogo'),
-        ],
+        actions: [IconButton(onPressed: loading ? null : loadMovies,
+          icon: const Icon(Icons.refresh_rounded, color: azul), tooltip: 'Actualizar catálogo')],
       ),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 30),
@@ -3046,7 +3038,6 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           'description': widget.movie.description,
           'duration': widget.movie.duration,
           'image': widget.movie.image,
-          'traktId': widget.movie.traktId,
           'savedAt': FieldValue.serverTimestamp(),
         });
       }
@@ -3078,7 +3069,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PlayerScreen(title: widget.movie.title, type: 'movie', image: widget.movie.image, movieId: widget.movie.traktId),
+        builder: (_) => PlayerScreen(title: widget.movie.title, type: 'movie', image: widget.movie.image),
       ),
     );
   }
@@ -3210,23 +3201,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                       fontSize: 14,
                     ),
                   ),
-                  if (movie.traktId.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                      stream: FirebaseFirestore.instance.collection('nexora_sources').doc('movie_${movie.traktId}').snapshots(),
-                      builder: (context, snapshot) {
-                        final sourceData = snapshot.data?.data();
-                        final available = snapshot.data?.exists == true && sourceData != null && sourceData['active'] == true;
-                        return Row(children: [
-                          Icon(available ? Icons.check_circle_rounded : Icons.info_outline_rounded, color: available ? azul : Colors.white54, size: 17),
-                          const SizedBox(width: 7),
-                          Text(available ? 'ENLACE DE REPRODUCCIÓN DISPONIBLE' : 'ENLACE AÚN NO ASIGNADO',
-                            style: TextStyle(color: available ? azul : Colors.white54, fontSize: 10, fontWeight: FontWeight.w800)),
-                        ]);
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 28),
                   SizedBox(
                     width: double.infinity,
                     height: 54,
@@ -3234,7 +3209,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                       onPressed: reproducirVideo,
                       icon: const Icon(Icons.play_arrow_rounded),
                       label: const Text(
-                        'REPRODUCIR PELÍCULA',
+                        'BUSCAR SERVIDORES Y REPRODUCIR',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           letterSpacing: 1.3,
@@ -3325,14 +3300,12 @@ class PlayerScreen extends StatefulWidget {
   final String title;
   final String type;
   final String image;
-  final String movieId;
 
   const PlayerScreen({
     super.key,
     required this.title,
     this.type = 'movie',
     this.image = '',
-    this.movieId = '',
   });
 
   @override
@@ -3348,7 +3321,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool hasError = false;
   bool initialized = false;
   bool usingWebView = false;
-  bool fullscreen = false;
   String? selectedUrl;
   String? sourceError;
 
@@ -3443,11 +3415,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               data['aliases'].map((e) => e.toString()),
             ),
         ];
-        final sourceMovieId = (data['traktId'] ?? '').toString();
-        final matches = widget.type == 'movie' && widget.movieId.isNotEmpty
-            ? sourceMovieId == widget.movieId
-            : names.any((name) => _normalize(name) == wanted);
-        if (!matches) continue;
+        if (!names.any((name) => _normalize(name) == wanted)) continue;
         final rawUrl = (data['url'] ?? '').toString().trim();
         final uri = Uri.tryParse(rawUrl);
         if (uri == null ||
@@ -3584,12 +3552,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  void _toggleFullscreen() {
-    if (!mounted) return;
-    setState(() => fullscreen = !fullscreen);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  }
-
   String formatTime(Duration duration) {
     final minutes =
         duration.inMinutes.remainder(60).toString().padLeft(2, '0');
@@ -3625,7 +3587,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         MediaQuery.of(context).orientation == Orientation.landscape;
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: (isLandscape || fullscreen) ? null : AppBar(
+      appBar: isLandscape ? null : AppBar(
         backgroundColor: Colors.black,
         title: Text(widget.title, style: const TextStyle(fontSize: 16)),
         actions: [
@@ -3633,7 +3595,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
             IconButton(
               tooltip: 'Pantalla completa',
               icon: const Icon(Icons.fullscreen_rounded, color: azul),
-              onPressed: _toggleFullscreen,
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => FullscreenPlayerView(
+                    controller: current,
+                    title: widget.title,
+                    formatTime: formatTime,
+                  ),
+                ),
+              ),
             ),
           if (initialized && usingWebView && web != null)
             IconButton(
@@ -3755,35 +3725,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           ),
                         ),
                       )
-                    : fullscreen && !usingWebView && current != null && initialized
-                        ? Stack(
-                            children: [
-                              Positioned.fill(
-                                child: Center(
-                                  child: FittedBox(
-                                    fit: BoxFit.contain,
-                                    child: SizedBox(
-                                      width: current.value.size.width,
-                                      height: current.value.size.height,
-                                      child: VideoPlayer(current),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                top: 12, right: 12,
-                                child: SafeArea(
-                                  child: IconButton.filled(
-                                    tooltip: 'Salir de pantalla completa',
-                                    onPressed: _toggleFullscreen,
-                                    style: IconButton.styleFrom(backgroundColor: const Color(0x99000000), foregroundColor: azul),
-                                    icon: const Icon(Icons.fullscreen_exit_rounded),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          )
-                        : Column(
+                    : Column(
                         children: [
                           if (sources.length > 1 && !isLandscape)
                             Padding(
@@ -3906,11 +3848,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                                       child: Text('${value.playbackSpeed}×', style: const TextStyle(color: azul, fontWeight: FontWeight.w800)),
                                                     ),
                                                   ),
-                                                  IconButton(
-                                                    tooltip: 'Ampliar',
-                                                    onPressed: _toggleFullscreen,
-                                                    icon: const Icon(Icons.fullscreen_rounded, color: azul),
-                                                  ),
                                                   const Spacer(),
                                                   Text(
                                                     formatTime(value.duration),
@@ -3936,6 +3873,104 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           ),
                         ],
                       ),
+      ),
+    );
+  }
+}
+
+class FullscreenPlayerView extends StatelessWidget {
+  final VideoPlayerController controller;
+  final String title;
+  final String Function(Duration) formatTime;
+
+  const FullscreenPlayerView({
+    super.key,
+    required this.controller,
+    required this.title,
+    required this.formatTime,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        title: Text(title, style: const TextStyle(fontSize: 14)),
+      ),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AspectRatio(
+              aspectRatio: controller.value.aspectRatio,
+              child: VideoPlayer(controller),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 4),
+              child: VideoProgressIndicator(
+                controller,
+                allowScrubbing: true,
+                colors: const VideoProgressColors(
+                  playedColor: azul,
+                  bufferedColor: Colors.white30,
+                  backgroundColor: Colors.white12,
+                ),
+              ),
+            ),
+            ValueListenableBuilder<VideoPlayerValue>(
+              valueListenable: controller,
+              builder: (context, value, child) => Row(
+                children: [
+                  const SizedBox(width: 18),
+                  Text(formatTime(value.position),
+                      style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  IconButton(
+                    tooltip: value.volume > 0 ? 'Silenciar' : 'Activar sonido',
+                    onPressed: () => controller.setVolume(value.volume > 0 ? 0 : 1),
+                    icon: Icon(value.volume > 0 ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: azul),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    iconSize: 52,
+                    color: azul,
+                    onPressed: () async {
+                      if (value.isPlaying) {
+                        await controller.pause();
+                      } else {
+                        if (value.isCompleted) await controller.seekTo(Duration.zero);
+                        await controller.play();
+                      }
+                    },
+                    icon: Icon(value.isPlaying
+                        ? Icons.pause_circle_filled_rounded
+                        : Icons.play_circle_fill_rounded),
+                  ),
+                  const Spacer(),
+                  PopupMenuButton<double>(
+                    tooltip: 'Velocidad',
+                    initialValue: value.playbackSpeed,
+                    onSelected: (speed) => controller.setPlaybackSpeed(speed),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: .75, child: Text('0.75×')),
+                      PopupMenuItem(value: 1, child: Text('Normal')),
+                      PopupMenuItem(value: 1.25, child: Text('1.25×')),
+                      PopupMenuItem(value: 1.5, child: Text('1.5×')),
+                      PopupMenuItem(value: 2, child: Text('2×')),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Text('${value.playbackSpeed}×', style: const TextStyle(color: azul, fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                  Text(formatTime(value.duration),
+                      style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  const SizedBox(width: 18),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -4990,166 +5025,6 @@ class NotificationsPage extends StatelessWidget {
 }
 
 // PANEL DE ADMINISTRACIÓN DE FUENTES NEXORA
-// GESTOR INTELIGENTE DE ENLACES DE PELÍCULAS. Usa IDs Trakt estables como clave Firestore.
-class NexoraMovieLinkManagerPage extends StatefulWidget {
-  const NexoraMovieLinkManagerPage({super.key});
-  @override
-  State<NexoraMovieLinkManagerPage> createState() => _NexoraMovieLinkManagerPageState();
-}
-
-class _NexoraMovieLinkManagerPageState extends State<NexoraMovieLinkManagerPage> {
-  final _search = TextEditingController();
-  final _url = TextEditingController();
-  final _bulk = TextEditingController();
-  List<MovieData> _results = [];
-  MovieData? _selected;
-  bool _searching = false, _saving = false, _bulkMode = false;
-  String? _savedUrl;
-  CollectionReference<Map<String, dynamic>> get _collection => FirebaseFirestore.instance.collection('nexora_sources');
-  bool get _isAdmin => FirebaseAuth.instance.currentUser?.uid == nexoraAdminUid;
-  String _docId(String id) => 'movie_$id';
-
-  @override
-  void dispose() { _search.dispose(); _url.dispose(); _bulk.dispose(); super.dispose(); }
-
-  Future<void> _searchMovies() async {
-    if (_search.text.trim().isEmpty) return;
-    setState(() { _searching = true; _results = []; _selected = null; });
-    try {
-      final found = await loadTraktMovies(query: _search.text.trim(), catalog: 'trending', page: 1, includeTranslations: false);
-      if (!mounted) return;
-      setState(() { _results = found.where((m) => m.traktId.isNotEmpty).toList(); _searching = false; });
-    } catch (e) {
-      if (!mounted) return; setState(() => _searching = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error buscando película: $e')));
-    }
-  }
-
-  Future<void> _selectMovie(MovieData movie) async {
-    setState(() { _selected = movie; _url.clear(); _savedUrl = null; });
-    try {
-      final doc = await _collection.doc(_docId(movie.traktId)).get();
-      if (!mounted || _selected?.traktId != movie.traktId) return;
-      if (doc.exists) {
-        final existing = (doc.data()?['url'] ?? '').toString();
-        setState(() { _savedUrl = existing; _url.text = existing; });
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _saveMovieLink() async {
-    final movie = _selected;
-    final raw = _url.text.trim();
-    final uri = Uri.tryParse(raw);
-    if (movie == null || movie.traktId.isEmpty || uri == null || !['http', 'https'].contains(uri.scheme) || uri.host.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Selecciona una película y pega un enlace válido de Drive.'))); return;
-    }
-    setState(() => _saving = true);
-    try {
-      final ref = _collection.doc(_docId(movie.traktId));
-      final old = await ref.get();
-      await ref.set({
-        'type': 'movie', 'traktId': movie.traktId, 'title': movie.title,
-        'year': movie.year, 'image': movie.image, 'url': raw,
-        'label': 'Google Drive', 'active': true, 'priority': 100,
-        'mode': 'web', 'updatedAt': FieldValue.serverTimestamp(),
-        if (!old.exists) 'createdAt': FieldValue.serverTimestamp(),
-        if (!old.exists) 'createdBy': nexoraAdminUid,
-      }, SetOptions(merge: true));
-      if (!mounted) return;
-      setState(() { _saving = false; _savedUrl = raw; });
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enlace guardado en la ficha exacta de la película.')));
-    } on FirebaseException catch (e) {
-      if (!mounted) return; setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Firestore: ${e.code}. Revisa las reglas de administrador.')));
-    } catch (e) {
-      if (!mounted) return; setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
-    }
-  }
-
-  Future<void> _importBulk() async {
-    final rows = <Map<String, String>>[];
-    for (final line in _bulk.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty)) {
-      final parts = line.split('|').map((e) => e.trim()).toList();
-      if (parts.length < 2) continue;
-      final id = parts[0], raw = parts.last;
-      final uri = Uri.tryParse(raw);
-      if (id.isNotEmpty && uri != null && ['http', 'https'].contains(uri.scheme) && uri.host.isNotEmpty) {
-        rows.add({'id': id, 'title': parts.length >= 4 ? parts[1] : 'Película $id', 'year': parts.length >= 4 ? parts[2] : '', 'url': raw});
-      }
-    }
-    if (rows.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Formato: ID_TRAKT | TÍTULO | AÑO | URL (o ID_TRAKT | URL).'))); return;
-    }
-    setState(() => _saving = true);
-    try {
-      for (var start = 0; start < rows.length; start += 400) {
-        final batch = FirebaseFirestore.instance.batch();
-        for (final item in rows.skip(start).take(400)) {
-          final ref = _collection.doc(_docId(item['id']!));
-          batch.set(ref, {
-            'type': 'movie', 'traktId': item['id'], 'title': item['title'], 'year': item['year'],
-            'url': item['url'], 'label': 'Google Drive', 'active': true, 'priority': 100,
-            'mode': 'web', 'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-        }
-        await batch.commit();
-      }
-      if (!mounted) return;
-      setState(() { _saving = false; _bulk.clear(); });
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${rows.length} enlaces importados en Firestore.')));
-    } on FirebaseException catch (e) {
-      if (!mounted) return; setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error de importación: ${e.code}.')));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_isAdmin) return const Scaffold(backgroundColor: fondo, body: Center(child: Text('ACCESO NO AUTORIZADO')));
-    return Scaffold(
-      backgroundColor: fondo,
-      appBar: AppBar(title: const Text('GESTOR DE PELÍCULAS'), actions: [
-        IconButton(tooltip: 'Importación masiva', onPressed: () => setState(() => _bulkMode = !_bulkMode), icon: Icon(_bulkMode ? Icons.search_rounded : Icons.upload_file_rounded, color: azul)),
-      ]),
-      body: SafeArea(child: _bulkMode
-        ? ListView(padding: const EdgeInsets.all(18), children: [
-            const Text('IMPORTACIÓN MASIVA', style: TextStyle(color: azul, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 8),
-            const Text('Una película por línea. Usa ID_TRAKT | TÍTULO | AÑO | URL o ID_TRAKT | URL. El ID Trakt se obtiene al buscar la película.', style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
-            const SizedBox(height: 12),
-            TextField(controller: _bulk, minLines: 8, maxLines: 16, decoration: const InputDecoration(hintText: '12345 | Título | 2025 | https://drive.google.com/file/d/...')),
-            const SizedBox(height: 12),
-            ElevatedButton.icon(onPressed: _saving ? null : _importBulk, icon: const Icon(Icons.cloud_upload_rounded), label: Text(_saving ? 'IMPORTANDO…' : 'IMPORTAR EN FIRESTORE')),
-          ])
-        : ListView(padding: const EdgeInsets.all(16), children: [
-            const Text('BUSCA UNA PELÍCULA Y ASIGNA SU ENLACE DE DRIVE', style: TextStyle(color: azul, fontWeight: FontWeight.w900, fontSize: 12)),
-            const SizedBox(height: 10),
-            Row(children: [Expanded(child: TextField(controller: _search, textInputAction: TextInputAction.search, onSubmitted: (_) => _searchMovies(), decoration: const InputDecoration(hintText: 'Buscar película por nombre'))), const SizedBox(width: 8), IconButton.filled(onPressed: _searching ? null : _searchMovies, icon: const Icon(Icons.search_rounded))]),
-            if (_searching) const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator(color: azul))),
-            ..._results.map((movie) => ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: SizedBox(width: 42, child: movie.image.isEmpty ? const Icon(Icons.movie, color: azul) : ClipRRect(borderRadius: BorderRadius.circular(6), child: CachedNetworkImage(imageUrl: movie.image, fit: BoxFit.cover))),
-              title: Text(movie.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text('${movie.year} · ID Trakt ${movie.traktId}', style: const TextStyle(color: Colors.white54, fontSize: 10)),
-              trailing: Icon(_selected?.traktId == movie.traktId ? Icons.check_circle : Icons.chevron_right, color: azul),
-              onTap: () => _selectMovie(movie),
-            )),
-            if (_selected != null) ...[
-              const Divider(height: 28), Text(_selected!.title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
-              Text('ID único: ${_selected!.traktId} · ${_selected!.year}', style: const TextStyle(color: azul, fontSize: 11)),
-              const SizedBox(height: 12),
-              TextField(controller: _url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Enlace de Google Drive', hintText: 'https://drive.google.com/file/d/...')),
-              if (_savedUrl != null) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Esta película ya tiene un enlace guardado. Puedes reemplazarlo.', style: TextStyle(color: Colors.white54, fontSize: 11))),
-              const SizedBox(height: 12),
-              SizedBox(width: double.infinity, child: ElevatedButton.icon(onPressed: _saving ? null : _saveMovieLink, icon: const Icon(Icons.save_rounded), label: Text(_saving ? 'GUARDANDO…' : _savedUrl == null ? 'GUARDAR EN FICHA' : 'ACTUALIZAR ENLACE'))),
-            ],
-          ])),
-    );
-  }
-}
-
 class NexoraAdminSourcesPage extends StatefulWidget {
   const NexoraAdminSourcesPage({super.key});
 
