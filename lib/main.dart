@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -3322,6 +3323,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     saveNexoraHistory(
       title: widget.title,
       type: widget.type,
@@ -3517,6 +3523,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     controller?.dispose();
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -3524,9 +3532,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Widget build(BuildContext context) {
     final current = controller;
     final web = webController;
+    final isLandscape =
+        MediaQuery.of(context).orientation == Orientation.landscape;
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
+      appBar: isLandscape ? null : AppBar(
         backgroundColor: Colors.black,
         title: Text(widget.title, style: const TextStyle(fontSize: 16)),
         actions: [
@@ -3553,6 +3563,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ],
       ),
       body: SafeArea(
+        top: !isLandscape,
+        bottom: !isLandscape,
         child: loadingSources || loadingVideo
             ? const Center(
                 child: Column(
@@ -3664,7 +3676,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       )
                     : Column(
                         children: [
-                          if (sources.length > 1)
+                          if (sources.length > 1 && !isLandscape)
                             Padding(
                               padding:
                                   const EdgeInsets.fromLTRB(14, 8, 14, 12),
