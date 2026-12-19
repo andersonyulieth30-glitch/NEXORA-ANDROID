@@ -3446,7 +3446,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
       webController = nextWeb;
       await nextWeb.setJavaScriptMode(JavaScriptMode.unrestricted);
       await nextWeb.setBackgroundColor(Colors.black);
-      await nextWeb.setMediaPlaybackRequiresUserGesture(false);
       await nextWeb.setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) {
