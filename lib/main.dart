@@ -1403,10 +1403,22 @@ const List<String> movieGenres = [
   'Todas',
   'Acción',
   'Aventura',
-  'Ciencia ficción',
-  'Fantasía',
-  'Drama',
+  'Animación',
+  'Comedia',
+  'Crimen',
   'Documental',
+  'Drama',
+  'Familiar',
+  'Fantasía',
+  'Historia',
+  'Terror',
+  'Música',
+  'Misterio',
+  'Romance',
+  'Ciencia ficción',
+  'Suspenso',
+  'Bélica',
+  'Western',
 ];
 
 // Guarda series y anime en la biblioteca privada del usuario.
@@ -2612,7 +2624,7 @@ Future<List<MovieData>> loadTraktMovies({String query = '', String catalog = 'tr
       'thriller': 'Suspenso', 'war': 'Bélica', 'western': 'Western',
     };
     final category = genres is List && genres.isNotEmpty
-        ? genres.take(2).map((g) {
+        ? genres.map((g) {
             final key = g.toString().toLowerCase();
             return genreNames[key] ?? key.replaceAll('-', ' ');
           }).join(' · ')
@@ -2693,8 +2705,14 @@ class _MoviesPageState extends State<MoviesPage> {
         query: lastQuery, catalog: selectedCatalog, page: nextPage,
       );
       if (!mounted) return;
-      final existing = archiveMovies.map((m) => '${m.title.toLowerCase()}|${m.year}').toSet();
-      final unique = found.where((m) => !existing.contains('${m.title.toLowerCase()}|${m.year}')).toList();
+      final existing = archiveMovies
+          .map((m) => '${m.title.toLowerCase()}|${m.year}')
+          .toSet();
+      final unique = <MovieData>[];
+      for (final movie in found) {
+        final key = '${movie.title.toLowerCase()}|${movie.year}';
+        if (existing.add(key)) unique.add(movie);
+      }
       setState(() {
         archiveMovies.addAll(unique);
         currentPage = nextPage;
