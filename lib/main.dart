@@ -3323,6 +3323,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool usingWebView = false;
   String? selectedUrl;
   String? sourceError;
+  final Set<String> _failedSourceUrls = <String>{};
 
   String _normalize(String value) => value
       .toLowerCase()
@@ -3448,6 +3449,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (!mounted) return;
       setState(() {
         sources = found;
+        _failedSourceUrls.clear();
         loadingSources = false;
       });
       if (found.isNotEmpty) await _playSource(found.first);
@@ -3473,6 +3475,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (url.isEmpty) return;
 
     final direct = _isDirectVideo(source, url);
+    _failedSourceUrls.remove(url);
     if (mounted) {
       setState(() {
         loadingVideo = true;
@@ -3504,11 +3507,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         await next.play();
       } catch (_) {
         if (!mounted || controller != next) return;
-        setState(() {
-          hasError = true;
-          initialized = false;
-          loadingVideo = false;
-        });
+        await _playNextAvailableSource(url);
       }
       return;
     }
@@ -3528,8 +3527,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
               hasError = false;
             });
           },
-          onPageFinished: (_) {
+          onPageFinished: (pageUrl) {
             if (!mounted || webController != nextWeb) return;
+            final page = pageUrl.toLowerCase();
+            if (page.contains('accounts.google.com') ||
+                page.contains('servicelogin') ||
+                page.contains('signin')) {
+              _playNextAvailableSource(url);
+              return;
+            }
             setState(() {
               initialized = true;
               loadingVideo = false;
@@ -3542,11 +3548,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 error.isForMainFrame != true) {
               return;
             }
-            setState(() {
-              loadingVideo = false;
-              hasError = true;
-              initialized = false;
-            });
+            _playNextAvailableSource(url);
           },
         ),
       );
@@ -3560,12 +3562,33 @@ class _PlayerScreenState extends State<PlayerScreen> {
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        hasError = true;
-        initialized = false;
-        loadingVideo = false;
-      });
+      await _playNextAvailableSource(url);
     }
+  }
+
+  Future<void> _playNextAvailableSource(String failedUrl) async {
+    if (_failedSourceUrls.contains(failedUrl)) return;
+    _failedSourceUrls.add(failedUrl);
+    Map<String, dynamic>? next;
+    for (final candidate in sources) {
+      final candidateUrl = (candidate['url'] ?? '').toString();
+      if (candidateUrl.isNotEmpty &&
+          candidateUrl != failedUrl &&
+          !_failedSourceUrls.contains(candidateUrl)) {
+        next = candidate;
+        break;
+      }
+    }
+    if (next != null) {
+      await _playSource(next);
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      hasError = true;
+      initialized = false;
+      loadingVideo = false;
+    });
   }
 
   String formatTime(Duration duration) {
@@ -3580,6 +3603,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _tryAnotherSource() {
     if (sources.isEmpty) return;
+    _failedSourceUrls.clear();
     final next = sources.firstWhere(
       (source) => source['url'] != selectedUrl,
       orElse: () => sources.first,
