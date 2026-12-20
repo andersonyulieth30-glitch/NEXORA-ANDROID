@@ -75,7 +75,7 @@ jobs:
           chmod +x gradlew
           ./gradlew --stop
           cd ..
-          flutter build apk --release --retry 3
+          flutter build apk --release
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4
