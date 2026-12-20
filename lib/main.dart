@@ -3330,6 +3330,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
       .replaceAll(RegExp(r'[^a-z0-9áéíóúñ ]'), ' ')
       .replaceAll(RegExp(r'\s+'), ' ');
 
+  // Compara títulos con pequeñas diferencias de escritura/idioma.
+  // Ej.: Dune: Part Three = Duna: Parte Tres.
+  Set<String> _titleKeys(String value) {
+    final base = _normalize(value);
+    final keys = <String>{base};
+    var translated = base
+        .replaceAll(RegExp(r'\bdune\b'), 'duna')
+        .replaceAll(RegExp(r'\bpart\b'), 'parte')
+        .replaceAll(RegExp(r'\bthree\b'), 'tres');
+    keys.add(translated);
+    keys.add(translated.replaceAll('  ', ' '));
+    return keys.where((key) => key.isNotEmpty).toSet();
+  }
+
+  bool _sameMovieTitle(String first, String second) {
+    return _titleKeys(first).intersection(_titleKeys(second)).isNotEmpty;
+  }
+
   bool _isDirectVideo(Map<String, dynamic> source, String url) {
     final explicitMode = [
       source['mode'],
@@ -3400,14 +3418,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
           .collection('nexora_sources')
           .where('active', isEqualTo: true)
           .get();
-      final wanted = _normalize(widget.title);
       final found = <Map<String, dynamic>>[];
       for (final doc in snapshot.docs) {
         final data = doc.data();
-        if ((data['type'] ?? '').toString().toLowerCase() !=
-            widget.type.toLowerCase()) {
-          continue;
-        }
+        final sourceType = (data['type'] ?? '').toString().trim().toLowerCase();
+        final wantedType = widget.type.trim().toLowerCase();
+        if (sourceType != wantedType) continue;
         final names = <String>[
           (data['title'] ?? '').toString(),
           if (data['aliases'] is List)
@@ -3415,7 +3431,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               data['aliases'].map((e) => e.toString()),
             ),
         ];
-        if (!names.any((name) => _normalize(name) == wanted)) continue;
+        if (!names.any((name) => _sameMovieTitle(name, widget.title))) continue;
         final rawUrl = (data['url'] ?? '').toString().trim();
         final uri = Uri.tryParse(rawUrl);
         if (uri == null ||
