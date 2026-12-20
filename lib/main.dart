@@ -5508,21 +5508,23 @@ class ProfilePage extends StatelessWidget {
   }
 }
 
-// TELEVISIÓN EN VIVO
-// Señales públicas cuya transmisión en línea es ofrecida por RTVC.
+// TELEVISIÓN EN VIVO INTERNACIONAL
+// Catálogo público IPTV-org: se cargan canales con URL directa y se intenta
+// reproducir dentro de NEXORA. La disponibilidad depende de cada emisor.
 class LiveChannel {
   final String id;
   final String number;
   final String logoText;
   final String category;
+  final String country;
   final String name;
   final String description;
   final String streamUrl;
   final String officialUrl;
   final IconData icon;
   final bool openExternal;
+  final Map<String, String> headers;
 
-  // Un canal solo se puede reproducir cuando tiene una URL directa autorizada.
   bool get hasStream => streamUrl.trim().isNotEmpty;
 
   const LiveChannel({
@@ -5530,121 +5532,46 @@ class LiveChannel {
     required this.number,
     required this.logoText,
     required this.category,
+    this.country = 'Colombia',
     required this.name,
     required this.description,
     required this.streamUrl,
     required this.officialUrl,
     required this.icon,
     this.openExternal = false,
+    this.headers = const {},
   });
 }
 
 const List<LiveChannel> liveChannels = [
-  // CANALES ACTIVOS: conserva aquí las direcciones directas que ya funcionan.
   LiveChannel(
-    id: 'senal_colombia',
-    number: '01',
-    logoText: 'SC',
-    category: 'Nacionales',
+    id: 'senal_colombia', number: '01', logoText: 'SC',
+    category: 'Cultura', country: 'Colombia',
     name: 'Señal Colombia',
     description: 'Cultura, documentales y entretenimiento colombiano',
-    streamUrl:
-        'https://streaming.rtvc.gov.co/TV_Senal_Colombia_live/smil:live.smil/playlist.m3u8',
+    streamUrl: 'https://streaming.rtvc.gov.co/TV_Senal_Colombia_live/smil:live.smil/playlist.m3u8',
     officialUrl: 'https://www.senalcolombia.tv/senal-en-vivo',
     icon: Icons.public_rounded,
   ),
   LiveChannel(
-    id: 'canal_institucional',
-    number: '02',
-    logoText: 'CI',
-    category: 'Nacionales',
+    id: 'canal_institucional', number: '02', logoText: 'CI',
+    category: 'Institucional', country: 'Colombia',
     name: 'Canal Institucional',
     description: 'Información pública y contenidos institucionales',
-    streamUrl:
-        'https://streaming.rtvc.gov.co/TV_CanalInstitucional_live/smil:live.smil/playlist.m3u8',
+    streamUrl: 'https://streaming.rtvc.gov.co/TV_CanalInstitucional_live/smil:live.smil/playlist.m3u8',
     officialUrl: 'https://www.rtvcplay.co/en-vivo/canal-institucional',
     icon: Icons.account_balance_rounded,
   ),
   LiveChannel(
-    id: 'telepacifico',
-    number: '03',
-    logoText: 'TP',
-    category: 'Regionales',
+    id: 'telepacifico', number: '03', logoText: 'TP',
+    category: 'Entretenimiento', country: 'Colombia',
     name: 'Telepacífico',
     description: 'Noticias, cultura y entretenimiento del Pacífico colombiano',
-    streamUrl:
-        'https://play.cdn.enetres.net/6E5C615AA5FF4123ACAF0DAB57B7B8DC021/022/playlist.m3u8',
+    streamUrl: 'https://play.cdn.enetres.net/6E5C615AA5FF4123ACAF0DAB57B7B8DC021/022/playlist.m3u8',
     officialUrl: 'https://telepacifico.com/livetv',
     icon: Icons.waves_rounded,
   ),
-
-  // CATÁLOGO PREPARADO: pega una URL HLS/M3U8 autorizada en streamUrl
-  // cuando el canal o su proveedor la entregue. Mientras esté vacío, no falla
-  // el reproductor ni se envía al usuario a una página externa.
-  LiveChannel(
-    id: 'canal_trece', number: '04', logoText: '13', category: 'Regionales',
-    name: 'Canal Trece', description: 'Cultura, música y contenidos de las regiones',
-    streamUrl: '', officialUrl: 'https://canaltrece.com.co/', icon: Icons.live_tv_rounded,
-  ),
-  LiveChannel(
-    id: 'teleantioquia', number: '05', logoText: 'TA', category: 'Regionales',
-    name: 'Teleantioquia', description: 'Noticias, cultura y entretenimiento de Antioquia',
-    streamUrl: '', officialUrl: 'https://www.teleantioquia.co/', icon: Icons.landscape_rounded,
-  ),
-  LiveChannel(
-    id: 'canal_tro', number: '06', logoText: 'TRO', category: 'Regionales',
-    name: 'Canal TRO', description: 'Información y cultura del oriente colombiano',
-    streamUrl: '', officialUrl: 'https://canaltro.com/', icon: Icons.public_rounded,
-  ),
-  LiveChannel(
-    id: 'canal_capital', number: '07', logoText: 'CC', category: 'Regionales',
-    name: 'Canal Capital', description: 'Actualidad y cultura de Bogotá',
-    streamUrl: '', officialUrl: 'https://www.canalcapital.gov.co/', icon: Icons.location_city_rounded,
-  ),
-  LiveChannel(
-    id: 'telecaribe', number: '08', logoText: 'TC', category: 'Regionales',
-    name: 'Telecaribe', description: 'Cultura, noticias y entretenimiento del Caribe',
-    streamUrl: '', officialUrl: 'https://telecaribe.co/', icon: Icons.waves_rounded,
-  ),
-  LiveChannel(
-    id: 'telecafe', number: '09', logoText: 'TCAF', category: 'Regionales',
-    name: 'Telecafé', description: 'Historias y actualidad del Eje Cafetero',
-    streamUrl: '', officialUrl: 'https://telecafe.com.co/', icon: Icons.local_cafe_rounded,
-  ),
-  LiveChannel(
-    id: 'teleislas', number: '10', logoText: 'TI', category: 'Regionales',
-    name: 'Teleislas', description: 'Cultura y actualidad del archipiélago',
-    streamUrl: '', officialUrl: 'https://teleislas.com.co/', icon: Icons.beach_access_rounded,
-  ),
-  LiveChannel(
-    id: 'caracol', number: '11', logoText: 'C', category: 'Nacionales',
-    name: 'Caracol Televisión', description: 'Señal nacional de Caracol Televisión',
-    streamUrl: '', officialUrl: 'https://www.caracoltv.com/senal-vivo', icon: Icons.tv_rounded,
-  ),
-  LiveChannel(
-    id: 'rcn', number: '12', logoText: 'RCN', category: 'Nacionales',
-    name: 'Canal RCN', description: 'Señal nacional de Canal RCN',
-    streamUrl: '', officialUrl: 'https://www.canalrcn.com/', icon: Icons.tv_rounded,
-  ),
 ];
-
-Future<void> _openOfficialLivePage(BuildContext context, LiveChannel channel) async {
-  final uri = Uri.parse(channel.officialUrl);
-  try {
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se pudo abrir la señal oficial.')),
-      );
-    }
-  } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se pudo abrir la señal oficial.')),
-      );
-    }
-  }
-}
 
 class LiveTvPage extends StatefulWidget {
   const LiveTvPage({super.key});
@@ -5654,41 +5581,177 @@ class LiveTvPage extends StatefulWidget {
 }
 
 class _LiveTvPageState extends State<LiveTvPage> {
-  String selectedCategory = 'Todos';
-  static const List<String> categories = [
-    'Todos',
-    'Cultura',
-    'Institucional',
-    'Nacionales',
-    'Regionales',
-    'Favoritos',
-  ];
+  final TextEditingController _searchController = TextEditingController();
+  List<LiveChannel> _channels = List<LiveChannel>.from(liveChannels);
+  List<String> _countries = ['Todos'];
+  String _selectedCountry = 'Todos';
+  String _selectedCategory = 'Todos';
+  bool _loadingGlobal = true;
+  String? _loadError;
+
+  static const String _channelsApi = 'https://iptv-org.github.io/api/channels.json';
+  static const String _streamsApi = 'https://iptv-org.github.io/api/streams.json';
+  static const String _countriesApi = 'https://iptv-org.github.io/api/countries.json';
 
   CollectionReference<Map<String, dynamic>>? get _favoritesReference {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return null;
-    return FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .collection('live_favorites');
+    return FirebaseFirestore.instance.collection('users').doc(user.uid).collection('live_favorites');
   }
 
-  Future<void> _toggleFavorite(
-    LiveChannel channel,
-    Set<String> favoriteIds,
-  ) async {
+  @override
+  void initState() {
+    super.initState();
+    _loadInternationalCatalog();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  String _countryName(String code, Map<String, String> countryNames) {
+    final normalized = code.trim().toUpperCase();
+    if (normalized.isEmpty) return 'Internacional';
+    return countryNames[normalized] ?? normalized;
+  }
+
+  String _categoryName(dynamic raw) {
+    final value = raw is List && raw.isNotEmpty ? raw.first.toString() : 'General';
+    final key = value.toLowerCase();
+    if (key.contains('news')) return 'Noticias';
+    if (key.contains('sport')) return 'Deportes';
+    if (key.contains('music')) return 'Música';
+    if (key.contains('kids') || key.contains('child')) return 'Infantil';
+    if (key.contains('education')) return 'Educación';
+    if (key.contains('culture')) return 'Cultura';
+    if (key.contains('entertainment')) return 'Entretenimiento';
+    return value.isEmpty ? 'General' : value[0].toUpperCase() + value.substring(1);
+  }
+
+  IconData _categoryIcon(String category) {
+    switch (category) {
+      case 'Noticias': return Icons.newspaper_rounded;
+      case 'Deportes': return Icons.sports_soccer_rounded;
+      case 'Música': return Icons.music_note_rounded;
+      case 'Infantil': return Icons.child_care_rounded;
+      case 'Educación': return Icons.school_rounded;
+      case 'Cultura': return Icons.museum_rounded;
+      default: return Icons.live_tv_rounded;
+    }
+  }
+
+  Future<void> _loadInternationalCatalog() async {
+    if (mounted) setState(() { _loadingGlobal = true; _loadError = null; });
+    try {
+      final responses = await Future.wait([
+        http.get(Uri.parse(_channelsApi)).timeout(const Duration(seconds: 35)),
+        http.get(Uri.parse(_streamsApi)).timeout(const Duration(seconds: 35)),
+        http.get(Uri.parse(_countriesApi)).timeout(const Duration(seconds: 25)),
+      ]);
+      if (responses.any((r) => r.statusCode != 200)) {
+        throw Exception('No se pudo consultar el catálogo internacional.');
+      }
+
+      final channelData = jsonDecode(responses[0].body);
+      final streamData = jsonDecode(responses[1].body);
+      final countryData = jsonDecode(responses[2].body);
+      if (channelData is! List || streamData is! List) {
+        throw Exception('El catálogo respondió con un formato inesperado.');
+      }
+
+      final countryNames = <String, String>{};
+      if (countryData is List) {
+        for (final item in countryData.whereType<Map>()) {
+          final code = (item['code'] ?? '').toString().toUpperCase();
+          final name = (item['name'] ?? '').toString();
+          if (code.isNotEmpty && name.isNotEmpty) countryNames[code] = name;
+        }
+      }
+
+      final channelById = <String, Map<String, dynamic>>{};
+      for (final item in channelData.whereType<Map>()) {
+        final map = Map<String, dynamic>.from(item);
+        final id = (map['id'] ?? '').toString();
+        if (id.isNotEmpty && map['is_nsfw'] != true) channelById[id] = map;
+      }
+
+      final built = <String, LiveChannel>{};
+      var number = 1;
+      for (final item in streamData.whereType<Map>()) {
+        final stream = Map<String, dynamic>.from(item);
+        final channelId = (stream['channel'] ?? '').toString();
+        final info = channelById[channelId];
+        final url = (stream['url'] ?? '').toString().trim();
+        if (info == null || !(url.startsWith('https://') || url.startsWith('http://'))) continue;
+        final lowerUrl = url.toLowerCase();
+        if (lowerUrl.contains('.mpd') || lowerUrl.contains('.m3u?') || lowerUrl.endsWith('.m3u')) continue;
+        final rawCountry = (info['country'] ?? '').toString().split(';').first.trim();
+        final country = _countryName(rawCountry, countryNames);
+        final name = (info['name'] ?? channelId).toString().trim();
+        if (name.isEmpty) continue;
+        final category = _categoryName(info['categories']);
+        final headers = <String, String>{};
+        final referrer = (stream['http_referrer'] ?? stream['referrer'] ?? '').toString();
+        final userAgent = (stream['user_agent'] ?? '').toString();
+        if (referrer.isNotEmpty) headers['Referer'] = referrer;
+        if (userAgent.isNotEmpty) headers['User-Agent'] = userAgent;
+        final logo = (info['logo'] ?? '').toString();
+        final initials = name.split(RegExp(r'\s+')).take(2).map((w) => w.isNotEmpty ? w[0] : '').join().toUpperCase();
+        built.putIfAbsent(channelId, () => LiveChannel(
+          id: 'iptv_$channelId',
+          number: (number++).toString().padLeft(3, '0'),
+          logoText: initials.isEmpty ? 'TV' : initials,
+          category: category,
+          country: country,
+          name: name,
+          description: '$category · $country',
+          streamUrl: url,
+          officialUrl: logo,
+          icon: _categoryIcon(category),
+          headers: headers,
+        ));
+      }
+
+      final merged = <String, LiveChannel>{};
+      for (final channel in liveChannels) {
+        merged[channel.id] = channel;
+      }
+      for (final channel in built.values) {
+        merged.putIfAbsent(channel.id, () => channel);
+      }
+      final countrySet = <String>{'Todos'};
+      for (final channel in merged.values) {
+        if (channel.country.isNotEmpty) countrySet.add(channel.country);
+      }
+      final sortedCountries = countrySet.toList()
+        ..sort((a, b) => a == 'Todos' ? -1 : b == 'Todos' ? 1 : a.compareTo(b));
+
+      if (!mounted) return;
+      setState(() {
+        _channels = merged.values.toList();
+        _countries = sortedCountries;
+        _loadingGlobal = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingGlobal = false;
+        _loadError = 'No se pudo actualizar el catálogo mundial. Puedes reintentar.';
+      });
+    }
+  }
+
+  Future<void> _toggleFavorite(LiveChannel channel, Set<String> favoriteIds) async {
     final reference = _favoritesReference;
     if (reference == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Inicia sesión para guardar canales favoritos.')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Inicia sesión para guardar favoritos.')));
       return;
     }
-
     final favoriteRef = reference.doc(channel.id);
-    final isFavorite = favoriteIds.contains(channel.id);
     try {
-      if (isFavorite) {
+      if (favoriteIds.contains(channel.id)) {
         await favoriteRef.delete();
       } else {
         await favoriteRef.set({
@@ -5696,54 +5759,33 @@ class _LiveTvPageState extends State<LiveTvPage> {
           'name': channel.name,
           'number': channel.number,
           'category': channel.category,
+          'country': channel.country,
           'savedAt': FieldValue.serverTimestamp(),
         });
       }
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo actualizar tus canales favoritos.')),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo actualizar tus canales favoritos.')),
+      );
     }
   }
 
   void _openChannel(LiveChannel channel) {
-    if (!channel.hasStream && !channel.openExternal) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${channel.name}: señal en proceso de integración.')),
-      );
-      return;
-    }
-    if (channel.openExternal) {
-      _openOfficialLivePage(context, channel);
-      return;
-    }
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => LiveChannelPlayerPage(channel: channel),
-      ),
-    );
+    Navigator.push(context, MaterialPageRoute(builder: (_) => LiveChannelPlayerPage(channel: channel)));
   }
 
-  Widget _categoryChip(String category) {
-    final selected = selectedCategory == category;
+  Widget _filterChip(String category) {
+    final selected = _selectedCategory == category;
     return Padding(
-      padding: const EdgeInsets.only(right: 9),
+      padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
         label: Text(category),
         selected: selected,
-        onSelected: (_) => setState(() => selectedCategory = category),
-        labelStyle: TextStyle(
-          color: selected ? fondo : Colors.white70,
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
-        ),
+        onSelected: (_) => setState(() => _selectedCategory = category),
+        labelStyle: TextStyle(color: selected ? fondo : Colors.white70, fontSize: 11, fontWeight: FontWeight.w800),
         selectedColor: azul,
         backgroundColor: panel,
         side: BorderSide(color: selected ? azul : Colors.white12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         showCheckmark: false,
       ),
     );
@@ -5752,118 +5794,52 @@ class _LiveTvPageState extends State<LiveTvPage> {
   Widget _channelCard(LiveChannel channel, Set<String> favoriteIds) {
     final isFavorite = favoriteIds.contains(channel.id);
     return Container(
-      margin: const EdgeInsets.only(bottom: 11),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: panel,
-        borderRadius: BorderRadius.circular(19),
-        border: Border.all(color: azul.withOpacity(0.17)),
-        boxShadow: [
-          BoxShadow(color: azul.withOpacity(0.045), blurRadius: 16, offset: const Offset(0, 5)),
-        ],
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: azul.withOpacity(0.16)),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(19),
+        borderRadius: BorderRadius.circular(18),
         onTap: () => _openChannel(channel),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: Row(
-            children: [
-              Container(
-                width: 62,
-                height: 62,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF164A70), Color(0xFF39215D)],
-                  ),
-                  border: Border.all(color: azul.withOpacity(0.45)),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Icon(channel.icon, color: Colors.white.withOpacity(0.15), size: 43),
-                    Text(
-                      channel.logoText,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.5,
-                        shadows: [Shadow(color: azul, blurRadius: 12)],
-                      ),
-                    ),
-                  ],
-                ),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
+          child: Row(children: [
+            Container(
+              width: 58, height: 58,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(15),
+                gradient: const LinearGradient(colors: [Color(0xFF164A70), Color(0xFF39215D)]),
+                border: Border.all(color: azul.withOpacity(0.4)),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NEXORA ${channel.number}',
-                      style: const TextStyle(color: azul, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      channel.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      channel.description,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white54, fontSize: 10, height: 1.3),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        const Icon(Icons.circle, color: Color(0xFFFF5C70), size: 7),
-                        const SizedBox(width: 5),
-                        Text(
-                          channel.openExternal
-                              ? 'SITIO OFICIAL'
-                              : channel.hasStream ? 'SEÑAL EN VIVO' : 'EN INTEGRACIÓN',
-                          style: TextStyle(
-                            color: channel.hasStream ? const Color(0xFFFF8290) : Colors.amberAccent,
-                            fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 0.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 4),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: isFavorite ? 'Quitar de favoritos' : 'Agregar a favoritos',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _toggleFavorite(channel, favoriteIds),
-                    icon: Icon(
-                      isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                      color: isFavorite ? const Color(0xFFFF5C87) : Colors.white54,
-                      size: 22,
-                    ),
-                  ),
-                  Icon(
-                    channel.openExternal
-                        ? Icons.open_in_new_rounded
-                        : channel.hasStream ? Icons.play_circle_fill_rounded : Icons.hourglass_top_rounded,
-                    color: channel.hasStream ? azul : Colors.amberAccent,
-                    size: 28,
-                  ),
-                ],
-              ),
-            ],
-          ),
+              alignment: Alignment.center,
+              child: Text(channel.logoText, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
+            ),
+            const SizedBox(width: 11),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(channel.country.toUpperCase(), style: const TextStyle(color: azul, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 1)),
+              const SizedBox(height: 3),
+              Text(channel.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 4),
+              Text(channel.category, style: const TextStyle(color: Colors.white54, fontSize: 10)),
+              const SizedBox(height: 5),
+              const Row(children: [
+                Icon(Icons.circle, color: Color(0xFFFF5C70), size: 7),
+                SizedBox(width: 5),
+                Text('SEÑAL DISPONIBLE PARA INTENTAR', style: TextStyle(color: Color(0xFFFF8290), fontSize: 7, fontWeight: FontWeight.w900)),
+              ]),
+            ])),
+            IconButton(
+              tooltip: isFavorite ? 'Quitar de favoritos' : 'Agregar a favoritos',
+              onPressed: () => _toggleFavorite(channel, favoriteIds),
+              icon: Icon(isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                color: isFavorite ? const Color(0xFFFF5C87) : Colors.white54),
+            ),
+            const Icon(Icons.play_circle_fill_rounded, color: azul, size: 27),
+          ]),
         ),
       ),
     );
@@ -5872,19 +5848,17 @@ class _LiveTvPageState extends State<LiveTvPage> {
   @override
   Widget build(BuildContext context) {
     final favoritesReference = _favoritesReference;
+    final categories = <String>{'Todos', 'Noticias', 'Deportes', 'Música', 'Entretenimiento', 'Cultura', 'Infantil', 'Educación', 'Institucional'};
     final favoritesStream = favoritesReference?.snapshots();
 
     return Scaffold(
       backgroundColor: fondo,
       appBar: AppBar(
-        title: const Row(
-          children: [
-            Icon(Icons.live_tv_rounded, color: azul),
-            SizedBox(width: 9),
-            Text('TV EN VIVO'),
-          ],
-        ),
-        backgroundColor: fondo,
+        title: const Row(children: [Icon(Icons.live_tv_rounded, color: azul), SizedBox(width: 9), Text('TV EN VIVO')]),
+        actions: [
+          IconButton(tooltip: 'Actualizar canales', onPressed: _loadingGlobal ? null : _loadInternationalCatalog,
+            icon: const Icon(Icons.refresh_rounded, color: azul)),
+        ],
       ),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: favoritesStream,
@@ -5893,81 +5867,108 @@ class _LiveTvPageState extends State<LiveTvPage> {
           for (final document in snapshot.data?.docs ?? []) {
             favoriteIds.add(document.id);
           }
-
-          final visibleChannels = liveChannels.where((channel) {
-            if (selectedCategory == 'Favoritos') return favoriteIds.contains(channel.id);
-            if (selectedCategory == 'Todos') return true;
-            return channel.category == selectedCategory;
+          final query = _searchController.text.trim().toLowerCase();
+          final visibleChannels = _channels.where((channel) {
+            final countryMatches = _selectedCountry == 'Todos' || channel.country == _selectedCountry;
+            final categoryMatches = _selectedCategory == 'Todos' ||
+                (_selectedCategory == 'Favoritos' ? favoriteIds.contains(channel.id) : channel.category.toLowerCase() == _selectedCategory.toLowerCase());
+            final searchMatches = query.isEmpty ||
+                channel.name.toLowerCase().contains(query) ||
+                channel.country.toLowerCase().contains(query) ||
+                channel.category.toLowerCase().contains(query);
+            return countryMatches && categoryMatches && searchMatches && channel.hasStream;
           }).toList();
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(18, 10, 18, 30),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
             children: [
               Container(
-                padding: const EdgeInsets.all(19),
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF17446A), Color(0xFF30205D), panel],
-                  ),
-                  border: Border.all(color: azul.withOpacity(0.35)),
+                  borderRadius: BorderRadius.circular(21),
+                  gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+                    colors: [Color(0xFF17446A), Color(0xFF30205D), panel]),
+                  border: Border.all(color: azul.withOpacity(0.32)),
                 ),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.sensors_rounded, color: Color(0xFFFF5C70), size: 18),
-                        SizedBox(width: 8),
-                        Text('TRANSMISIÓN EN DIRECTO', style: TextStyle(color: azul, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
-                      ],
-                    ),
-                    SizedBox(height: 12),
-                    Text('Tu televisión, en un solo lugar.', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-                    SizedBox(height: 7),
-                    Text('Explora canales disponibles, guarda tus favoritos y entra a la señal con un toque.', style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.45)),
-                  ],
+                child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [Icon(Icons.public_rounded, color: azul, size: 19), SizedBox(width: 8),
+                    Text('TELEVISIÓN DE TODO EL MUNDO', style: TextStyle(color: azul, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1))]),
+                  SizedBox(height: 10),
+                  Text('Canales internacionales en NEXORA.', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+                  SizedBox(height: 6),
+                  Text('Busca por nombre, país o categoría. Toca un canal para intentar reproducirlo aquí.',
+                    style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.45)),
+                ]),
+              ),
+              const SizedBox(height: 15),
+              TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Buscar canal, país o categoría',
+                  prefixIcon: const Icon(Icons.search_rounded, color: azul),
+                  suffixIcon: _searchController.text.isEmpty ? null : IconButton(
+                    onPressed: () { _searchController.clear(); setState(() {}); },
+                    icon: const Icon(Icons.close_rounded)),
                 ),
               ),
-              const SizedBox(height: 22),
-              const Text('CATEGORÍAS', style: TextStyle(color: azul, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.3)),
-              const SizedBox(height: 9),
+              const SizedBox(height: 13),
+              const Text('PAÍS', style: TextStyle(color: azul, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 13),
+                decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _countries.contains(_selectedCountry) ? _selectedCountry : 'Todos',
+                    isExpanded: true,
+                    dropdownColor: panel,
+                    items: _countries.map((country) => DropdownMenuItem(value: country, child: Text(country, style: const TextStyle(fontSize: 12)))).toList(),
+                    onChanged: (value) => setState(() => _selectedCountry = value ?? 'Todos'),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 13),
+              const Text('CATEGORÍAS', style: TextStyle(color: azul, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+              const SizedBox(height: 7),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: Row(children: categories.map(_categoryChip).toList()),
+                child: Row(children: [
+                  ...categories.map(_filterChip),
+                  _filterChip('Favoritos'),
+                ]),
               ),
-              const SizedBox(height: 17),
-              Row(
-                children: [
-                  const Expanded(child: Text('CANALES DISPONIBLES', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1))),
-                  Text('${visibleChannels.length} CANALES', style: const TextStyle(color: Colors.white38, fontSize: 9, fontWeight: FontWeight.w800)),
-                ],
-              ),
-              const SizedBox(height: 11),
-              if (visibleChannels.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)),
-                  child: const Column(
-                    children: [
-                      Icon(Icons.favorite_border_rounded, color: azul, size: 34),
-                      SizedBox(height: 10),
-                      Text('Aún no tienes canales favoritos', style: TextStyle(fontWeight: FontWeight.w800)),
-                      SizedBox(height: 5),
-                      Text('Toca el corazón de un canal para guardarlo aquí.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 11)),
-                    ],
-                  ),
-                )
+              const SizedBox(height: 14),
+              Row(children: [
+                const Expanded(child: Text('CANALES', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1))),
+                Text('${visibleChannels.length}', style: const TextStyle(color: azul, fontSize: 11, fontWeight: FontWeight.w900)),
+              ]),
+              const SizedBox(height: 10),
+              if (_loadingGlobal)
+                const Padding(padding: EdgeInsets.all(28), child: Column(children: [
+                  CircularProgressIndicator(color: azul), SizedBox(height: 12),
+                  Text('CARGANDO CANALES INTERNACIONALES...', textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.w800)),
+                ]))
+              else if (_loadError != null && _channels.length <= liveChannels.length)
+                Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16)),
+                  child: Column(children: [
+                    const Icon(Icons.cloud_off_rounded, color: Colors.amberAccent, size: 30),
+                    const SizedBox(height: 8), Text(_loadError!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                    TextButton(onPressed: _loadInternationalCatalog, child: const Text('REINTENTAR')),
+                  ]))
+              else if (visibleChannels.isEmpty)
+                Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16)),
+                  child: const Column(children: [
+                    Icon(Icons.search_off_rounded, color: azul, size: 34), SizedBox(height: 9),
+                    Text('No encontramos canales con esos filtros.', textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  ]))
               else
                 ...visibleChannels.map((channel) => _channelCard(channel, favoriteIds)),
               const SizedBox(height: 8),
-              const Text(
-                'NEXORA reúne señales públicas. Las transmisiones pertenecen a sus respectivos canales y pueden variar según su disponibilidad.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.45),
-              ),
+              const Text('El catálogo se actualiza desde una lista pública. La disponibilidad y reproducción dependen de cada emisora y pueden cambiar.',
+                textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 9, height: 1.4)),
             ],
           );
         },
@@ -5978,9 +5979,7 @@ class _LiveTvPageState extends State<LiveTvPage> {
 
 class LiveChannelPlayerPage extends StatefulWidget {
   final LiveChannel channel;
-
   const LiveChannelPlayerPage({super.key, required this.channel});
-
   @override
   State<LiveChannelPlayerPage> createState() => _LiveChannelPlayerPageState();
 }
@@ -5997,30 +5996,24 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
   }
 
   Future<void> _startStream() async {
-    if (widget.channel.hasStream) {
-      saveNexoraHistory(title: widget.channel.name, type: 'tv');
-    }
     if (!widget.channel.hasStream) {
       if (mounted) setState(() { loading = false; hasError = true; });
       return;
     }
+    saveNexoraHistory(title: widget.channel.name, type: 'tv');
     final oldController = controller;
     controller = null;
     await oldController?.dispose();
-
     if (!mounted) return;
-    setState(() {
-      loading = true;
-      hasError = false;
-    });
+    setState(() { loading = true; hasError = false; });
 
     final nextController = VideoPlayerController.networkUrl(
       Uri.parse(widget.channel.streamUrl),
+      httpHeaders: widget.channel.headers,
     );
     controller = nextController;
-
     try {
-      await nextController.initialize().timeout(const Duration(seconds: 25));
+      await nextController.initialize().timeout(const Duration(seconds: 35));
       if (!mounted || controller != nextController) {
         await nextController.dispose();
         return;
@@ -6050,108 +6043,67 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
     final currentController = controller;
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        title: Text(widget.channel.name, style: const TextStyle(fontSize: 16)),
-      ),
-      body: ListView(
-        children: [
-          AspectRatio(
-            aspectRatio: 16 / 9,
-            child: Container(
-              color: const Color(0xFF080D18),
-              alignment: Alignment.center,
-              child: loading
-                  ? const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        CircularProgressIndicator(color: azul),
-                        SizedBox(height: 12),
-                        Text(
-                          'CONECTANDO CON LA SEÑAL...',
-                          style: TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1),
-                        ),
-                      ],
-                    )
-                  : hasError || currentController == null
-                      ? const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.signal_wifi_connected_no_internet_4_rounded, color: Colors.white54, size: 42),
-                            SizedBox(height: 10),
-                            Text('No fue posible reproducir esta señal.', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                            SizedBox(height: 5),
-                            Text(
-                              'Puede estar temporalmente fuera de servicio o restringida.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: Colors.white54, fontSize: 11),
-                            ),
-                          ],
-                        )
-                      : GestureDetector(
-                          onTap: () {
-                            if (currentController.value.isPlaying) {
-                              currentController.pause();
-                            } else {
-                              currentController.play();
-                            }
-                            setState(() {});
-                          },
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              SizedBox.expand(
-                                child: FittedBox(
-                                  fit: BoxFit.contain,
-                                  child: SizedBox(
-                                    width: currentController.value.size.width,
-                                    height: currentController.value.size.height,
-                                    child: VideoPlayer(currentController),
-                                  ),
-                                ),
-                              ),
-                              if (!currentController.value.isPlaying)
-                                const Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 58),
-                            ],
-                          ),
-                        ),
-            ),
+      appBar: AppBar(backgroundColor: Colors.black, title: Text(widget.channel.name, style: const TextStyle(fontSize: 15))),
+      body: ListView(children: [
+        AspectRatio(
+          aspectRatio: 16 / 9,
+          child: Container(
+            color: const Color(0xFF080D18),
+            alignment: Alignment.center,
+            child: loading
+                ? const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    CircularProgressIndicator(color: azul), SizedBox(height: 12),
+                    Text('CONECTANDO CON LA SEÑAL...', style: TextStyle(color: Colors.white70, fontSize: 9, letterSpacing: 1)),
+                  ])
+                : hasError || currentController == null
+                    ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        const Icon(Icons.signal_wifi_connected_no_internet_4_rounded, color: Colors.white54, size: 42),
+                        const SizedBox(height: 10),
+                        const Text('No fue posible reproducir esta señal.', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 5),
+                        const Padding(padding: EdgeInsets.symmetric(horizontal: 20),
+                          child: Text('El canal puede estar fuera de servicio, restringido o usar un formato no compatible.',
+                            textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 10))),
+                        TextButton.icon(onPressed: _startStream, icon: const Icon(Icons.refresh_rounded), label: const Text('REINTENTAR')),
+                      ])
+                    : GestureDetector(
+                        onTap: () {
+                          if (currentController.value.isPlaying) {
+                            currentController.pause();
+                          } else {
+                            currentController.play();
+                          }
+                          setState(() {});
+                        },
+                        child: Stack(alignment: Alignment.center, children: [
+                          SizedBox.expand(child: FittedBox(fit: BoxFit.contain,
+                            child: SizedBox(width: currentController.value.size.width,
+                              height: currentController.value.size.height, child: VideoPlayer(currentController)))),
+                          if (!currentController.value.isPlaying)
+                            const Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 58),
+                        ]),
+                      ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.sensors_rounded, color: Color(0xFFFF5C70), size: 17),
-                    const SizedBox(width: 7),
-                    const Text(
-                      'EN VIVO',
-                      style: TextStyle(color: Color(0xFFFF8290), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1),
-                    ),
-                    const Spacer(),
-                    IconButton(
-                      tooltip: 'Reintentar señal',
-                      onPressed: _startStream,
-                      icon: const Icon(Icons.refresh_rounded, color: azul),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 7),
-                Text(widget.channel.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 7),
-                Text(widget.channel.description, style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.45)),
-                const SizedBox(height: 18),
-                const Text(
-                  'La señal es transmitida por su canal de origen. Si no carga, intenta nuevamente más tarde.',
-                  style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.5),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+        Padding(padding: const EdgeInsets.all(19), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.sensors_rounded, color: Color(0xFFFF5C70), size: 16),
+            const SizedBox(width: 7),
+            const Text('EN VIVO', style: TextStyle(color: Color(0xFFFF8290), fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1)),
+            const Spacer(),
+            IconButton(tooltip: 'Reintentar señal', onPressed: _startStream, icon: const Icon(Icons.refresh_rounded, color: azul)),
+          ]),
+          const SizedBox(height: 5),
+          Text(widget.channel.name, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 5),
+          Text('${widget.channel.country} · ${widget.channel.category}', style: const TextStyle(color: azul, fontSize: 10, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text(widget.channel.description, style: const TextStyle(color: Colors.white60, fontSize: 11, height: 1.45)),
+          const SizedBox(height: 14),
+          const Text('Si la señal no carga, intenta nuevamente más tarde. No todos los emisores permiten reproducción desde aplicaciones externas.',
+            style: TextStyle(color: Colors.white38, fontSize: 9, height: 1.5)),
+        ])),
+      ]),
     );
   }
 }
