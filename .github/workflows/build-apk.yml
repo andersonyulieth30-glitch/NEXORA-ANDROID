@@ -31,25 +31,53 @@ jobs:
       - name: Preparar proyecto Android
         run: |
           flutter create . --platforms=android --project-name nexora
-          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' android/app/build.gradle
 
-      - name: Configurar espejo Maven en los repositorios de settings
+      - name: Establecer Android minimo 23
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
+          candidates = [
+              Path("android/app/build.gradle"),
+              Path("android/app/build.gradle.kts"),
+          ]
+          found = False
+          for path in candidates:
+              if not path.exists():
+                  continue
+              found = True
+              source = path.read_text()
+              lines = source.splitlines()
+              changed = []
+              for line in lines:
+                  if re.search(r"\bminSdk\s*=", line):
+                      line = re.sub(r"\bminSdk\s*=.*", "minSdk = 23", line)
+                  elif re.search(r"\bminSdkVersion\b", line):
+                      indent = re.match(r"\s*", line).group(0)
+                      line = indent + "minSdkVersion 23"
+                  changed.append(line)
+              path.write_text("\n".join(changed) + "\n")
+              print(f"Configurado minSdk 23 en {path}")
+          if not found:
+              raise SystemExit("No se encontró android/app/build.gradle ni build.gradle.kts")
+          PY
+
+      - name: Configurar espejo Maven en settings
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
           path = Path("android/settings.gradle")
-          content = path.read_text()
-
+          if not path.exists():
+              path = Path("android/settings.gradle.kts")
+          if not path.exists():
+              raise SystemExit("No se encontró el archivo settings de Gradle")
+          source = path.read_text()
           mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
-          if mirror not in content:
-              content = content.replace(
-                  "mavenCentral()",
-                  mirror + "\n        mavenCentral()"
-              )
-
-          path.write_text(content)
-          print("Espejo Maven configurado en android/settings.gradle")
+          if mirror not in source:
+              source = source.replace("mavenCentral()", mirror + "\n        mavenCentral()")
+          path.write_text(source)
+          print(f"Espejo Maven verificado en {path}")
           PY
 
       - name: Descargar dependencias Flutter
