@@ -33,49 +33,30 @@ jobs:
           flutter create . --platforms=android --project-name nexora
           sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' android/app/build.gradle
 
-      - name: Configurar espejo de Maven Central para evitar errores 429
+      - name: Configurar espejo Maven en los repositorios de settings
         run: |
-          mkdir -p "$HOME/.gradle"
-          cat > "$HOME/.gradle/init.gradle" <<'GRADLE'
-          allprojects {
-              buildscript {
-                  repositories {
-                      maven {
-                          url 'https://maven-central.storage-download.googleapis.com/maven2/'
-                      }
-                      mavenCentral()
-                  }
-              }
-              repositories {
-                  maven {
-                      url 'https://maven-central.storage-download.googleapis.com/maven2/'
-                  }
-                  mavenCentral()
-              }
-          }
+          python3 - <<'PY'
+          from pathlib import Path
 
-          settingsEvaluated { settings ->
-              settings.pluginManagement.repositories {
-                  maven {
-                      url 'https://maven-central.storage-download.googleapis.com/maven2/'
-                  }
-                  gradlePluginPortal()
-                  google()
-                  mavenCentral()
-              }
-          }
-          GRADLE
+          path = Path("android/settings.gradle")
+          content = path.read_text()
+
+          mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
+          if mirror not in content:
+              content = content.replace(
+                  "mavenCentral()",
+                  mirror + "\n        mavenCentral()"
+              )
+
+          path.write_text(content)
+          print("Espejo Maven configurado en android/settings.gradle")
+          PY
 
       - name: Descargar dependencias Flutter
         run: flutter pub get
 
       - name: Compilar APK de lanzamiento
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew --stop
-          cd ..
-          flutter build apk --release
+        run: flutter build apk --release
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4
