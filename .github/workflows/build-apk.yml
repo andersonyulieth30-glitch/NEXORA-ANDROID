@@ -10,7 +10,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -29,19 +28,14 @@ jobs:
           cache: true
 
       - name: Preparar proyecto Android
-        run: |
-          flutter create . --platforms=android --project-name nexora
+        run: flutter create . --platforms=android --project-name nexora
 
       - name: Establecer Android minimo 23
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
-
-          candidates = [
-              Path("android/app/build.gradle"),
-              Path("android/app/build.gradle.kts"),
-          ]
+          candidates = [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]
           found = False
           for path in candidates:
               if not path.exists():
@@ -54,13 +48,11 @@ jobs:
                   if re.search(r"\bminSdk\s*=", line):
                       line = re.sub(r"\bminSdk\s*=.*", "minSdk = 23", line)
                   elif re.search(r"\bminSdkVersion\b", line):
-                      indent = re.match(r"\s*", line).group(0)
-                      line = indent + "minSdkVersion 23"
+                      line = re.match(r"\s*", line).group(0) + "minSdkVersion 23"
                   changed.append(line)
               path.write_text("\n".join(changed) + "\n")
-              print(f"Configurado minSdk 23 en {path}")
           if not found:
-              raise SystemExit("No se encontró android/app/build.gradle ni build.gradle.kts")
+              raise SystemExit("No se encontro la configuracion Android")
           PY
 
       - name: Configurar espejo Maven en settings
@@ -71,14 +63,90 @@ jobs:
           if not path.exists():
               path = Path("android/settings.gradle.kts")
           if not path.exists():
-              raise SystemExit("No se encontró el archivo settings de Gradle")
+              raise SystemExit("No se encontro el archivo settings de Gradle")
           source = path.read_text()
           mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
           if mirror not in source:
               source = source.replace("mavenCentral()", mirror + "\n        mavenCentral()")
           path.write_text(source)
-          print(f"Espejo Maven verificado en {path}")
           PY
+
+      - name: Preparar firma permanente de NEXORA
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -e
+          test -n "$KEYSTORE_BASE64" || { echo "Falta KEYSTORE_BASE64"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "Falta KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "Falta KEY_ALIAS"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "Falta KEY_PASSWORD"; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/nexora-upload-key.jks
+          test -s android/app/nexora-upload-key.jks
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=nexora-upload-key.jks\n' "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          app = Path("android/app/build.gradle")
+          if not app.exists():
+              raise SystemExit("No se encontro android/app/build.gradle")
+          source = app.read_text()
+          props = [
+              "def keystoreProperties = new Properties()",
+              "def keystorePropertiesFile = rootProject.file('key.properties')",
+              "if (!keystorePropertiesFile.exists()) {",
+              "    throw new GradleException('No se encontro android/key.properties')",
+              "}",
+              "keystoreProperties.load(new FileInputStream(keystorePropertiesFile))",
+          ]
+          if "def keystoreProperties = new Properties()" not in source:
+              plugin = re.search(r"(?m)^plugins\s*\{[^}]*\}", source, re.S)
+              if not plugin:
+                  raise SystemExit("No se encontro el bloque plugins")
+              source = source[:plugin.end()] + "\n\n" + "\n".join(props) + "\n" + source[plugin.end():]
+          signing = [
+              "    signingConfigs {",
+              "        release {",
+              "            keyAlias keystoreProperties['keyAlias']",
+              "            keyPassword keystoreProperties['keyPassword']",
+              "            storeFile file(keystoreProperties['storeFile'])",
+              "            storePassword keystoreProperties['storePassword']",
+              "        }",
+              "    }",
+          ]
+          if "signingConfigs {" not in source:
+              android = re.search(r"(?m)^android\s*\{", source)
+              if not android:
+                  raise SystemExit("No se encontro el bloque android")
+              source = source[:android.end()] + "\n" + "\n".join(signing) + "\n" + source[android.end():]
+          build_types = re.search(r"(?m)^\s*buildTypes\s*\{", source)
+          if not build_types:
+              raise SystemExit("No se encontro buildTypes")
+          tail = source[build_types.end():]
+          release = re.search(r"(?m)^\s*release\s*\{", tail)
+          if not release:
+              raise SystemExit("No se encontro buildTypes.release")
+          start = build_types.end() + release.end()
+          close = source.find("\n        }", start)
+          if close < 0:
+              raise SystemExit("No se encontro el cierre de release")
+          section = source[start:close]
+          section = re.sub(r"(?m)^\s*signingConfig\s+signingConfigs\.(debug|release)\s*$", "", section)
+          section = "\n            signingConfig signingConfigs.release" + section
+          source = source[:start] + section + source[close:]
+          app.write_text(source)
+          print("Firma permanente configurada.")
+          PY
+
+      - name: Verificar certificado permanente
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -e
+          keytool -list -v -keystore android/app/nexora-upload-key.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" | grep -E 'SHA1:|SHA-1:'
 
       - name: Descargar dependencias Flutter
         run: flutter pub get
@@ -86,9 +154,17 @@ jobs:
       - name: Compilar APK de lanzamiento
         run: flutter build apk --release
 
+      - name: Comprobar firma del APK
+        run: |
+          set -e
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --print-certs "$APK"
+          echo "APK firmada con el keystore permanente."
+
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
-          name: NEXORA-APK
+          name: NEXORA-APK-FIRMADO
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
