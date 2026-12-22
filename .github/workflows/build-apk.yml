@@ -134,7 +134,7 @@ jobs:
           if close < 0:
               raise SystemExit("No se encontro el cierre de release")
           section = source[start:close]
-          section = re.sub(r"(?m)^\s*signingConfig\s+signingConfigs\.(debug|release)\s*$", "", section)
+          section = re.sub(r"(?m)^\s*signingConfig\s*=?\s*signingConfigs\.(debug|release)\s*$", "", section)
           section = "\n            signingConfig signingConfigs.release" + section
           source = source[:start] + section + source[close:]
           app.write_text(source)
