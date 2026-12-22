@@ -170,7 +170,7 @@ jobs:
           test -n "$APKSIGNER" || { echo "No se encontró apksigner."; exit 1; }
           CERT_INFO="$("$APKSIGNER" verify --print-certs "$APK")"
           printf '%s\n' "$CERT_INFO"
-          ACTUAL_SHA1="$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/certificate SHA-1 digest:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          ACTUAL_SHA1="$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/certificate SHA-1 digest:/{print $NF; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
             echo "ERROR: La APK no quedó firmada con la firma original de NEXORA."
             exit 1
