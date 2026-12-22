@@ -5521,6 +5521,7 @@ class LiveChannel {
   final String description;
   final String streamUrl;
   final String officialUrl;
+  final String logoUrl;
   final IconData icon;
   final bool openExternal;
   final Map<String, String> headers;
@@ -5537,6 +5538,7 @@ class LiveChannel {
     required this.description,
     required this.streamUrl,
     required this.officialUrl,
+    this.logoUrl = '',
     required this.icon,
     this.openExternal = false,
     this.headers = const {},
@@ -5708,7 +5710,8 @@ class _LiveTvPageState extends State<LiveTvPage> {
           name: name,
           description: '$category · $country',
           streamUrl: url,
-          officialUrl: logo,
+          officialUrl: (info['website'] ?? '').toString(),
+          logoUrl: logo,
           icon: _categoryIcon(category),
           headers: headers,
         ));
@@ -5814,8 +5817,20 @@ class _LiveTvPageState extends State<LiveTvPage> {
                 border: Border.all(color: azul.withOpacity(0.4)),
               ),
               alignment: Alignment.center,
-              child: Text(channel.logoText, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
+              child: channel.logoUrl.trim().isNotEmpty
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(13),
+                      child: CachedNetworkImage(
+                        imageUrl: channel.logoUrl,
+                        width: 58,
+                        height: 58,
+                        fit: BoxFit.contain,
+                        placeholder: (_, __) => Center(child: Text(channel.logoText, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900))),
+                        errorWidget: (_, __, ___) => Center(child: Text(channel.logoText, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900))),
+                      ),
+                    )
+                  : Text(channel.logoText, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
             ),
             const SizedBox(width: 11),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -6065,6 +6080,15 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
                           child: Text('El canal puede estar fuera de servicio, restringido o usar un formato no compatible.',
                             textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 10))),
                         TextButton.icon(onPressed: _startStream, icon: const Icon(Icons.refresh_rounded), label: const Text('REINTENTAR')),
+                        if (widget.channel.officialUrl.startsWith('https://') || widget.channel.officialUrl.startsWith('http://'))
+                          TextButton.icon(
+                            onPressed: () async {
+                              final uri = Uri.tryParse(widget.channel.officialUrl);
+                              if (uri != null) await launchUrl(uri, mode: LaunchMode.externalApplication);
+                            },
+                            icon: const Icon(Icons.open_in_new_rounded),
+                            label: const Text('ABRIR EMISIÓN OFICIAL'),
+                          ),
                       ])
                     : GestureDetector(
                         onTap: () {
