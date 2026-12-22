@@ -10,6 +10,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -78,7 +79,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          set -e
+          set -euo pipefail
           test -n "$KEYSTORE_BASE64" || { echo "Falta KEYSTORE_BASE64"; exit 1; }
           test -n "$KEYSTORE_PASSWORD" || { echo "Falta KEYSTORE_PASSWORD"; exit 1; }
           test -n "$KEY_ALIAS" || { echo "Falta KEY_ALIAS"; exit 1; }
@@ -140,13 +141,19 @@ jobs:
           print("Firma permanente configurada.")
           PY
 
-      - name: Verificar certificado permanente
+      - name: Verificar que la llave sea la firma original de NEXORA
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          set -e
-          keytool -list -v -keystore android/app/nexora-upload-key.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" | grep -E 'SHA1:|SHA-1:'
+          set -euo pipefail
+          EXPECTED_SHA1="5759A6ED00A46DDA6BB75D8421AA9BCB95CB2ABE"
+          ACTUAL_SHA1="$(keytool -list -v -keystore android/app/nexora-upload-key.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" | awk -F': ' '/SHA1:|SHA-1:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+            echo "ERROR: La llave de GitHub no coincide con la firma original de NEXORA."
+            exit 1
+          fi
+          echo "Correcto: GitHub está usando la firma original de NEXORA."
 
       - name: Descargar dependencias Flutter
         run: flutter pub get
@@ -154,13 +161,21 @@ jobs:
       - name: Compilar APK de lanzamiento
         run: flutter build apk --release
 
-      - name: Comprobar firma del APK
+      - name: Verificar firma final de la APK
         run: |
-          set -e
+          set -euo pipefail
           APK="build/app/outputs/flutter-apk/app-release.apk"
+          EXPECTED_SHA1="5759A6ED00A46DDA6BB75D8421AA9BCB95CB2ABE"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          "$APKSIGNER" verify --print-certs "$APK"
-          echo "APK firmada con el keystore permanente."
+          test -n "$APKSIGNER" || { echo "No se encontró apksigner."; exit 1; }
+          CERT_INFO="$("$APKSIGNER" verify --print-certs "$APK")"
+          printf '%s\n' "$CERT_INFO"
+          ACTUAL_SHA1="$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/certificate SHA-1 digest:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+            echo "ERROR: La APK no quedó firmada con la firma original de NEXORA."
+            exit 1
+          fi
+          echo "Correcto: la APK conserva la firma original de NEXORA."
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4
