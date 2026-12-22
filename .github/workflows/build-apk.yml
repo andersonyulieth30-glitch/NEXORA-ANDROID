@@ -31,6 +31,44 @@ jobs:
       - name: Preparar proyecto Android
         run: flutter create . --platforms=android --project-name nexora
 
+      - name: Configurar Firebase para Android
+        run: |
+          set -euo pipefail
+          test -s google-services.json || { echo "No se encontró google-services.json en la raíz del repositorio"; exit 1; }
+          mkdir -p android/app
+          cp google-services.json android/app/google-services.json
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = Path("android/settings.gradle")
+          if not settings.exists():
+              settings = Path("android/settings.gradle.kts")
+          if not settings.exists():
+              raise SystemExit("No se encontró android/settings.gradle")
+          source = settings.read_text()
+          if "com.google.gms.google-services" not in source:
+              match = re.search(r"(?m)^plugins\s*\{", source)
+              if not match:
+                  raise SystemExit("No se encontró el bloque plugins en settings.gradle")
+              insert_at = match.end()
+              source = source[:insert_at] + '\n    id "com.google.gms.google-services" version "4.4.2" apply false' + source[insert_at:]
+          settings.write_text(source)
+
+          app = Path("android/app/build.gradle")
+          if not app.exists():
+              raise SystemExit("No se encontró android/app/build.gradle")
+          source = app.read_text()
+          if "com.google.gms.google-services" not in source:
+              match = re.search(r"(?m)^plugins\s*\{", source)
+              if not match:
+                  raise SystemExit("No se encontró el bloque plugins en app/build.gradle")
+              insert_at = match.end()
+              source = source[:insert_at] + '\n    id "com.google.gms.google-services"' + source[insert_at:]
+          app.write_text(source)
+          print("Firebase Android configurado correctamente.")
+          PY
+
       - name: Establecer Android minimo 23
         run: |
           python3 - <<'PY'
