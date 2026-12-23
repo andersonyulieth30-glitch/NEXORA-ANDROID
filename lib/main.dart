@@ -5556,6 +5556,32 @@ class LiveChannel {
 }
 
 const List<LiveChannel> liveChannels = [
+  // Canales prioritarios solicitados para NEXORA. Quedan visibles en Deportes
+  // y abren el reproductor integrado; la fuente directa se configura aparte.
+  LiveChannel(
+    id: 'win_sports',
+    number: '01',
+    logoText: 'WIN',
+    category: 'Deportes',
+    country: 'Colombia',
+    name: 'Win Sports',
+    description: 'Fútbol y deportes colombianos.',
+    streamUrl: '',
+    officialUrl: '',
+    icon: Icons.sports_soccer_rounded,
+  ),
+  LiveChannel(
+    id: 'win_sports_plus',
+    number: '02',
+    logoText: 'WIN+',
+    category: 'Deportes',
+    country: 'Colombia',
+    name: 'Win Sports+',
+    description: 'Señal deportiva premium de Win Sports.',
+    streamUrl: '',
+    officialUrl: '',
+    icon: Icons.sports_soccer_rounded,
+  ),
   LiveChannel(
     id: 'senal_colombia', number: '01', logoText: 'SC',
     category: 'Cultura', country: 'Colombia',
@@ -5872,10 +5898,21 @@ class _LiveTvPageState extends State<LiveTvPage> {
               const SizedBox(height: 4),
               Text(channel.category, style: const TextStyle(color: Colors.white54, fontSize: 10)),
               const SizedBox(height: 5),
-              const Row(children: [
-                Icon(Icons.circle, color: Color(0xFFFF5C70), size: 7),
-                SizedBox(width: 5),
-                Text('SEÑAL REGISTRADA · TOCA PARA PROBAR', style: TextStyle(color: Color(0xFFFF8290), fontSize: 7, fontWeight: FontWeight.w900)),
+              Row(children: [
+                Icon(Icons.circle,
+                  color: channel.hasStream ? const Color(0xFFFF5C70) : Colors.amberAccent,
+                  size: 7),
+                const SizedBox(width: 5),
+                Text(
+                  channel.hasStream
+                      ? 'SEÑAL REGISTRADA · TOCA PARA PROBAR'
+                      : 'CANAL EN CATÁLOGO · FUENTE PENDIENTE',
+                  style: TextStyle(
+                    color: channel.hasStream ? const Color(0xFFFF8290) : Colors.amberAccent,
+                    fontSize: 7,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
               ]),
             ])),
             IconButton(
@@ -5902,6 +5939,14 @@ class _LiveTvPageState extends State<LiveTvPage> {
       appBar: AppBar(
         title: const Row(children: [Icon(Icons.live_tv_rounded, color: azul), SizedBox(width: 9), Text('TV EN VIVO')]),
         actions: [
+          IconButton(
+            tooltip: 'Historial',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const HistoryPage()),
+            ),
+            icon: const Icon(Icons.history_rounded, color: azul),
+          ),
           IconButton(tooltip: 'Actualizar canales', onPressed: _loadingGlobal ? null : _loadInternationalCatalog,
             icon: const Icon(Icons.refresh_rounded, color: azul)),
         ],
@@ -5922,7 +5967,7 @@ class _LiveTvPageState extends State<LiveTvPage> {
                 channel.name.toLowerCase().contains(query) ||
                 channel.country.toLowerCase().contains(query) ||
                 channel.category.toLowerCase().contains(query);
-            return countryMatches && categoryMatches && searchMatches && channel.hasStream;
+            return countryMatches && categoryMatches && searchMatches;
           }).toList();
 
           return ListView(
@@ -5940,7 +5985,7 @@ class _LiveTvPageState extends State<LiveTvPage> {
                   Row(children: [Icon(Icons.public_rounded, color: azul, size: 19), SizedBox(width: 8),
                     Text('TELEVISIÓN DE TODO EL MUNDO', style: TextStyle(color: azul, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1))]),
                   SizedBox(height: 10),
-                  Text('Canales internacionales en NEXORA.', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+                  Text('Canales nacionales e internacionales en NEXORA.', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
                   SizedBox(height: 6),
                   Text('Busca por nombre, país o categoría. Toca un canal para intentar reproducirlo aquí.',
                     style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.45)),
@@ -6130,7 +6175,13 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
                     ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                         const Icon(Icons.signal_wifi_connected_no_internet_4_rounded, color: Colors.white54, size: 42),
                         const SizedBox(height: 10),
-                        const Text('No fue posible reproducir esta señal.', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                        Text(
+                          widget.channel.hasStream
+                              ? 'No fue posible reproducir esta señal.'
+                              : 'El reproductor de ${widget.channel.name} está integrado, pero falta configurar una fuente de señal compatible.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                        ),
                         const SizedBox(height: 5),
                         const Padding(padding: EdgeInsets.symmetric(horizontal: 20),
                           child: Text('El canal puede estar fuera de servicio, restringido o usar un formato no compatible.',
