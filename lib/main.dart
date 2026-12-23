@@ -5511,6 +5511,13 @@ class ProfilePage extends StatelessWidget {
 // TELEVISIÓN EN VIVO INTERNACIONAL
 // Catálogo público IPTV-org: se cargan canales con URL directa y se intenta
 // reproducir dentro de NEXORA. La disponibilidad depende de cada emisor.
+class LiveStreamSource {
+  final String url;
+  final Map<String, String> headers;
+
+  const LiveStreamSource({required this.url, this.headers = const {}});
+}
+
 class LiveChannel {
   final String id;
   final String number;
@@ -5525,8 +5532,10 @@ class LiveChannel {
   final IconData icon;
   final bool openExternal;
   final Map<String, String> headers;
+  final List<LiveStreamSource> streamSources;
 
-  bool get hasStream => streamUrl.trim().isNotEmpty;
+  bool get hasStream =>
+      streamSources.isNotEmpty || streamUrl.trim().isNotEmpty;
 
   const LiveChannel({
     required this.id,
@@ -5542,6 +5551,7 @@ class LiveChannel {
     required this.icon,
     this.openExternal = false,
     this.headers = const {},
+    this.streamSources = const [],
   });
 }
 
@@ -5701,20 +5711,41 @@ class _LiveTvPageState extends State<LiveTvPage> {
         if (userAgent.isNotEmpty) headers['User-Agent'] = userAgent;
         final logo = (info['logo'] ?? '').toString();
         final initials = name.split(RegExp(r'\s+')).take(2).map((w) => w.isNotEmpty ? w[0] : '').join().toUpperCase();
-        built.putIfAbsent(channelId, () => LiveChannel(
-          id: 'iptv_$channelId',
-          number: (number++).toString().padLeft(3, '0'),
-          logoText: initials.isEmpty ? 'TV' : initials,
-          category: category,
-          country: country,
-          name: name,
-          description: '$category · $country',
-          streamUrl: url,
-          officialUrl: (info['website'] ?? '').toString(),
-          logoUrl: logo,
-          icon: _categoryIcon(category),
-          headers: headers,
-        ));
+        final source = LiveStreamSource(url: url, headers: headers);
+        final existing = built[channelId];
+        if (existing == null) {
+          built[channelId] = LiveChannel(
+            id: 'iptv_$channelId',
+            number: (number++).toString().padLeft(3, '0'),
+            logoText: initials.isEmpty ? 'TV' : initials,
+            category: category,
+            country: country,
+            name: name,
+            description: '$category · $country',
+            streamUrl: url,
+            officialUrl: (info['website'] ?? '').toString(),
+            logoUrl: logo,
+            icon: _categoryIcon(category),
+            headers: headers,
+            streamSources: [source],
+          );
+        } else if (!existing.streamSources.any((item) => item.url == url)) {
+          built[channelId] = LiveChannel(
+            id: existing.id,
+            number: existing.number,
+            logoText: existing.logoText,
+            category: existing.category,
+            country: existing.country,
+            name: existing.name,
+            description: existing.description,
+            streamUrl: existing.streamUrl,
+            officialUrl: existing.officialUrl,
+            logoUrl: existing.logoUrl,
+            icon: existing.icon,
+            headers: existing.headers,
+            streamSources: [...existing.streamSources, source],
+          );
+        }
       }
 
       final merged = <String, LiveChannel>{};
@@ -5844,7 +5875,7 @@ class _LiveTvPageState extends State<LiveTvPage> {
               const Row(children: [
                 Icon(Icons.circle, color: Color(0xFFFF5C70), size: 7),
                 SizedBox(width: 5),
-                Text('SEÑAL DISPONIBLE PARA INTENTAR', style: TextStyle(color: Color(0xFFFF8290), fontSize: 7, fontWeight: FontWeight.w900)),
+                Text('SEÑAL REGISTRADA · TOCA PARA PROBAR', style: TextStyle(color: Color(0xFFFF8290), fontSize: 7, fontWeight: FontWeight.w900)),
               ]),
             ])),
             IconButton(
@@ -6022,29 +6053,54 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
     if (!mounted) return;
     setState(() { loading = true; hasError = false; });
 
-    final nextController = VideoPlayerController.networkUrl(
-      Uri.parse(widget.channel.streamUrl),
-      httpHeaders: widget.channel.headers,
-    );
-    controller = nextController;
-    try {
-      await nextController.initialize().timeout(const Duration(seconds: 35));
-      if (!mounted || controller != nextController) {
-        await nextController.dispose();
-        return;
-      }
-      await nextController.setLooping(false);
-      await nextController.play();
-      if (mounted) setState(() => loading = false);
-    } catch (_) {
-      await nextController.dispose();
+    final sources = widget.channel.streamSources.isNotEmpty
+        ? widget.channel.streamSources
+        : <LiveStreamSource>[
+            LiveStreamSource(
+              url: widget.channel.streamUrl,
+              headers: widget.channel.headers,
+            ),
+          ];
+
+    for (final source in sources) {
       if (!mounted) return;
-      setState(() {
-        loading = false;
-        hasError = true;
-        if (controller == nextController) controller = null;
-      });
+      VideoPlayerController? candidate;
+      try {
+        final uri = Uri.tryParse(source.url);
+        if (uri == null ||
+            (uri.scheme != 'https' && uri.scheme != 'http') ||
+            uri.host.isEmpty) {
+          continue;
+        }
+
+        candidate = VideoPlayerController.networkUrl(
+          uri,
+          httpHeaders: source.headers,
+        );
+        controller = candidate;
+        await candidate.initialize().timeout(const Duration(seconds: 22));
+        if (!mounted || controller != candidate) {
+          await candidate.dispose();
+          return;
+        }
+        await candidate.setLooping(false);
+        await candidate.play();
+        if (mounted) setState(() { loading = false; hasError = false; });
+        return;
+      } catch (_) {
+        if (candidate != null) {
+          if (controller == candidate) controller = null;
+          await candidate.dispose();
+        }
+      }
     }
+
+    if (!mounted) return;
+    setState(() {
+      loading = false;
+      hasError = true;
+      controller = null;
+    });
   }
 
   @override
@@ -6080,15 +6136,6 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
                           child: Text('El canal puede estar fuera de servicio, restringido o usar un formato no compatible.',
                             textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 10))),
                         TextButton.icon(onPressed: _startStream, icon: const Icon(Icons.refresh_rounded), label: const Text('REINTENTAR')),
-                        if (widget.channel.officialUrl.startsWith('https://') || widget.channel.officialUrl.startsWith('http://'))
-                          TextButton.icon(
-                            onPressed: () async {
-                              final uri = Uri.tryParse(widget.channel.officialUrl);
-                              if (uri != null) await launchUrl(uri, mode: LaunchMode.externalApplication);
-                            },
-                            icon: const Icon(Icons.open_in_new_rounded),
-                            label: const Text('ABRIR EMISIÓN OFICIAL'),
-                          ),
                       ])
                     : GestureDetector(
                         onTap: () {
