@@ -1,4 +1,5 @@
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -6079,6 +6080,8 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
   VideoPlayerController? controller;
   bool loading = true;
   bool hasError = false;
+  String playbackError = '';
+  int attemptedSources = 0;
 
   @override
   void initState() {
@@ -6088,7 +6091,14 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
 
   Future<void> _startStream() async {
     if (!widget.channel.hasStream) {
-      if (mounted) setState(() { loading = false; hasError = true; });
+      if (mounted) {
+        setState(() {
+          loading = false;
+          hasError = true;
+          attemptedSources = 0;
+          playbackError = 'Este canal todavía no tiene una dirección de señal configurada.';
+        });
+      }
       return;
     }
     saveNexoraHistory(title: widget.channel.name, type: 'tv');
@@ -6096,7 +6106,12 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
     controller = null;
     await oldController?.dispose();
     if (!mounted) return;
-    setState(() { loading = true; hasError = false; });
+    setState(() {
+      loading = true;
+      hasError = false;
+      playbackError = '';
+      attemptedSources = 0;
+    });
 
     final sources = widget.channel.streamSources.isNotEmpty
         ? widget.channel.streamSources
@@ -6107,14 +6122,17 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
             ),
           ];
 
+    String lastFailure = 'No se pudo inicializar el reproductor.';
     for (final source in sources) {
       if (!mounted) return;
+      attemptedSources++;
       VideoPlayerController? candidate;
       try {
         final uri = Uri.tryParse(source.url);
         if (uri == null ||
             (uri.scheme != 'https' && uri.scheme != 'http') ||
             uri.host.isEmpty) {
+          lastFailure = 'La dirección de la señal no es una URL HTTP/HTTPS válida.';
           continue;
         }
 
@@ -6123,16 +6141,25 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
           httpHeaders: source.headers,
         );
         controller = candidate;
-        await candidate.initialize().timeout(const Duration(seconds: 22));
+        await candidate.initialize().timeout(const Duration(seconds: 25));
         if (!mounted || controller != candidate) {
           await candidate.dispose();
           return;
         }
         await candidate.setLooping(false);
         await candidate.play();
-        if (mounted) setState(() { loading = false; hasError = false; });
+        if (mounted) {
+          setState(() {
+            loading = false;
+            hasError = false;
+            playbackError = '';
+          });
+        }
         return;
-      } catch (_) {
+      } catch (error) {
+        lastFailure = error is TimeoutException
+            ? 'Tiempo de espera agotado al conectar con el servidor.'
+            : error.toString();
         if (candidate != null) {
           if (controller == candidate) controller = null;
           await candidate.dispose();
@@ -6145,6 +6172,7 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
       loading = false;
       hasError = true;
       controller = null;
+      playbackError = lastFailure;
     });
   }
 
@@ -6182,10 +6210,31 @@ class _LiveChannelPlayerPageState extends State<LiveChannelPlayerPage> {
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                         ),
+                        const SizedBox(height: 7),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Text(
+                            widget.channel.hasStream
+                                ? 'Se intentaron $attemptedSources fuente(s). El canal puede estar fuera de servicio, restringido o usar un formato no compatible.'
+                                : 'NEXORA todavía no tiene una fuente directa configurada para este canal.',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.white54, fontSize: 10, height: 1.4),
+                          ),
+                        ),
+                        if (playbackError.isNotEmpty) ...[
+                          const SizedBox(height: 9),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: Text(
+                              'Diagnóstico: $playbackError',
+                              textAlign: TextAlign.center,
+                              maxLines: 4,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.amberAccent, fontSize: 9, height: 1.35),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 5),
-                        const Padding(padding: EdgeInsets.symmetric(horizontal: 20),
-                          child: Text('El canal puede estar fuera de servicio, restringido o usar un formato no compatible.',
-                            textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 10))),
                         TextButton.icon(onPressed: _startStream, icon: const Icon(Icons.refresh_rounded), label: const Text('REINTENTAR')),
                       ])
                     : GestureDetector(
